@@ -795,10 +795,11 @@ components:
         sottoclasse.
       allOf:
         - $ref: "#/components/schemas/CharacterFields"
-      properties:
-        version:
-          type: integer
-          description: Versione letta dal client; se non coincide con quella attuale → `409`.
+        - type: object
+          properties:
+            version:
+              type: integer
+              description: Versione letta dal client; se non coincide con quella attuale → `409`.
       required:
         - name
         - race
