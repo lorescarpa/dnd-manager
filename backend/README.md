@@ -69,6 +69,8 @@ Package per funzionalità sotto `it.lorenzoscarpa.dnd`, con flusso controller �
 | --- | --- |
 | `auth` | registrazione e login (`AuthController`, `AuthService`, caricamento utente per email) |
 | `user` | entità `UserEntity`, repository, `/users/me` |
+| `character` | schede personaggio: API, permessi (`CharacterService`), conversione in DTO (`CharacterMapper`), formule D&D (`CharacterRules`, senza Spring) |
+| `common.json` | `JsonConfig`: impostazioni di Jackson non esprimibili in `application.yaml` (rifiuto dei `null` nelle liste) |
 | `common.security` | catena di sicurezza, JWT (`JwtConfig`, `TokenService`), utente corrente (`CurrentUser`) |
 | `common.error` | `ApiExceptionHandler`: tutti gli errori come Problem Details (RFC 9457) |
 
@@ -88,10 +90,15 @@ Lo schema è gestito solo da **Flyway**, in `src/main/resources/db/migration`.
 
 | Tipo | Strumento | Esempio |
 | --- | --- | --- |
-| Unitari | JUnit 5, senza Spring | `TokenServiceTest`, `JwtPropertiesTest` |
-| Livello web | `@WebMvcTest` con la sicurezza reale (`SecurityTestConfig`) e service mockati | `AuthControllerTest` |
-| Repository | `@DataJpaTest` + Testcontainers | `UserRepositoryTest` |
-| Integrazione | `@SpringBootTest` + MockMvc + Testcontainers | `AuthIntegrationTest` |
+| Unitari | JUnit 5, senza Spring | `CharacterRulesTest`, `TokenServiceTest` |
+| Lettura JSON e validazione dei DTO | `@JsonTest` + Bean Validation | `CharacterUpdateRequestTest` |
+| Livello web | `@WebMvcTest` con la sicurezza reale (`SecurityTestConfig`) e service mockati | `AuthControllerTest`, `CharacterControllerTest` |
+| Repository | `@DataJpaTest` + Testcontainers | `UserRepositoryTest`, `CharacterRepositoryTest` |
+| Service (regole, permessi, concorrenza) | `@SpringBootTest` + Testcontainers, senza `@Transactional` | `CharacterServiceTest` |
+| Integrazione | `@SpringBootTest` + MockMvc + Testcontainers | `AuthIntegrationTest`, `CharacterIntegrationTest` |
+
+`CharacterServiceTest` non è `@Transactional`: ogni chiamata al service usa la propria transazione,
+come in produzione. I dati non vengono annullati a fine test, quindi ogni test crea nuovi utenti.
 
 Le proprietà solo per i test (es. il segreto JWT) sono in
 `src/test/resources/config/application.yaml`, che si aggiunge a quello principale senza sostituirlo.
@@ -102,3 +109,5 @@ Le proprietà solo per i test (es. il segreto JWT) sono in
   **Authorize** e incolla l'`accessToken`.
 - **REST Client** (VS Code): [api.http](api.http) contiene un percorso completo con due utenti (DM e
   giocatore). Esegui le richieste in ordine: token e id vengono salvati automaticamente.
+  Le richieste sulle campagne, e quelle che richiedono un personaggio in campagna, non funzionano
+  ancora: gli endpoint `/campaigns` sono da implementare.

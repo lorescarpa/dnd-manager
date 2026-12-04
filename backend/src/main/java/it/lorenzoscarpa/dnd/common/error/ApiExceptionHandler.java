@@ -2,6 +2,9 @@ package it.lorenzoscarpa.dnd.common.error;
 
 import it.lorenzoscarpa.dnd.auth.EmailAlreadyUsedException;
 import it.lorenzoscarpa.dnd.auth.PasswordTooLongException;
+import it.lorenzoscarpa.dnd.character.CharacterNotFoundException;
+import it.lorenzoscarpa.dnd.character.CharacterVersionConflictException;
+import it.lorenzoscarpa.dnd.character.CurrentHpExceedsMaxHpException;
 import it.lorenzoscarpa.dnd.user.UserNotFoundException;
 import java.util.Comparator;
 import java.util.List;
@@ -59,7 +62,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
 			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
 		List<InvalidField> errors = List.of();
-		if (ex.getMostSpecificCause() instanceof JacksonException jackson && !jackson.getPath().isEmpty()) {
+		// The direct cause, not the innermost one: for an unknown enum value that is the
+		// IllegalArgumentException of the generated enum, which does not know the field.
+		if (ex.getCause() instanceof JacksonException jackson && !jackson.getPath().isEmpty()) {
 			String message = jackson instanceof UnrecognizedPropertyException ? "Unknown field" : "Invalid value";
 			errors = List.of(new InvalidField(toFieldPath(jackson.getPath()), message));
 		}
@@ -71,6 +76,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	ResponseEntity<ProblemDetail> handlePasswordTooLong(PasswordTooLongException ex) {
 		return respond(validationProblem("Request validation failed",
 				List.of(new InvalidField("password", ex.getMessage()))));
+	}
+
+	@ExceptionHandler(CurrentHpExceedsMaxHpException.class)
+	ResponseEntity<ProblemDetail> handleCurrentHpExceedsMaxHp(CurrentHpExceedsMaxHpException ex) {
+		return respond(validationProblem("Request validation failed",
+				List.of(new InvalidField("currentHp", ex.getMessage()))));
 	}
 
 	// ---------- 401 / 403 ----------
@@ -100,7 +111,20 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 				"You are not allowed to perform this action"));
 	}
 
+	// ---------- 404 ----------
+
+	/** Same response whether the character does not exist or the user may not read it. */
+	@ExceptionHandler(CharacterNotFoundException.class)
+	ResponseEntity<ProblemDetail> handleCharacterNotFound(CharacterNotFoundException ex) {
+		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage()));
+	}
+
 	// ---------- 409 ----------
+
+	@ExceptionHandler(CharacterVersionConflictException.class)
+	ResponseEntity<ProblemDetail> handleCharacterVersionConflict(CharacterVersionConflictException ex) {
+		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage()));
+	}
 
 	@ExceptionHandler(EmailAlreadyUsedException.class)
 	ResponseEntity<ProblemDetail> handleEmailAlreadyUsed(EmailAlreadyUsedException ex) {

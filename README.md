@@ -9,7 +9,8 @@ e condividerle all'interno di campagne gestite da un Master (DM).
 | --- | --- |
 | Modello di dominio e contratto API | completati (`docs/`) |
 | Backend: autenticazione (registrazione, login JWT, profilo) | completato |
-| Backend: personaggi e campagne | da fare |
+| Backend: personaggi (schede, valori calcolati, permessi) | completato |
+| Backend: campagne | da fare |
 | Frontend Angular | non ancora iniziato |
 
 ## Stack

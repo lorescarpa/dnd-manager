@@ -38,3 +38,21 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   posizione, quindi l'ordine inviato nella PUT non viene conservato.
 - **Lettura per DM e party**: finché l'entità Campagna non esiste, il controllo usa una query
   nativa sulla tabella `campaigns`; da sostituire con JPQL nel passo delle campagne.
+
+## Personaggio: service e API (2026-12-01)
+
+- **Conflitti nella PUT**: due controlli, entrambi `409`. Il service confronta la `version` inviata
+  con quella attuale (modifiche già salvate); `@Version` rileva quelle salvate da un'altra
+  transazione durante l'aggiornamento.
+- **Conflitti nella DELETE**: `409` se un'altra richiesta modifica o elimina il personaggio durante
+  l'eliminazione. Il client non invia `version`: la DELETE non controlla quale versione ha letto.
+- **Campi obbligatori della PUT**: un campo omesso dà `400`, mai un valore vuoto (omettere
+  `inventory` lo cancellerebbe). In `api.yaml` `version` sta in un sotto-schema di `allOf`: se
+  `properties` è accanto ad `allOf`, il generatore (7.27.0) ignora i `required` ereditati.
+- **`null` nelle liste** (es. `"inventory": [null]`): `400`, rifiutato da Jackson per tutte le
+  richieste, perché la validazione generata non lo controlla. In creazione, `null` al posto di
+  un'intera lista facoltativa equivale invece a una lista vuota.
+- **Ordinamento in risposta**: inventario per `name` senza distinguere maiuscole e minuscole (a
+  parità di nome, per `id`), competenze nell'ordine degli enum. Lo applica il mapper, così POST,
+  PUT e GET restituiscono lo stesso ordine.
+- **Creazione con il token di un utente eliminato**: `401`, come per `/users/me`.
