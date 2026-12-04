@@ -2,6 +2,7 @@ package it.lorenzoscarpa.dnd.character;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.awaitility.Awaitility.await;
 
 import it.lorenzoscarpa.dnd.TestcontainersConfiguration;
 import it.lorenzoscarpa.dnd.api.model.AbilityKey;
@@ -20,9 +21,12 @@ import it.lorenzoscarpa.dnd.api.model.SkillKey;
 import it.lorenzoscarpa.dnd.user.UserEntity;
 import it.lorenzoscarpa.dnd.user.UserNotFoundException;
 import it.lorenzoscarpa.dnd.user.UserRepository;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -296,6 +300,48 @@ class CharacterServiceTest {
 			assertThat(jdbc.queryForObject("select count(*) from " + table + " where character_id = ?",
 					Integer.class, id)).as(table).isZero();
 		}
+	}
+
+	/** Like concurrentUpdateIsRejected: only changes committed during our transaction are detected. */
+	@Test
+	void deleteIsRejectedIfTheCharacterIsUpdatedMeanwhile() {
+		UUID id = characterService.create(createRequest(), owner).getId();
+		TransactionTemplate ours = new TransactionTemplate(transactionManager);
+		TransactionTemplate theirs = new TransactionTemplate(transactionManager);
+		theirs.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+		assertThatExceptionOfType(CharacterVersionConflictException.class).isThrownBy(() ->
+				ours.executeWithoutResult(outer -> {
+					characterService.get(id, owner);
+					theirs.executeWithoutResult(inner -> characterService.update(id, updateRequest(0), owner));
+					characterService.delete(id, owner);
+				}));
+
+		assertThat(characterService.get(id, owner).getName()).isEqualTo("Lia");
+	}
+
+	/**
+	 * Two deletes at the same time. The first holds the row lock but has not committed, so the
+	 * second still sees the character, passes the permission check and waits on its DELETE. When
+	 * the first commits, that DELETE finds no row. A nested transaction cannot reproduce this: the
+	 * permission query would already see the committed delete and answer 404.
+	 */
+	@Test
+	void deleteIsRejectedIfTheCharacterIsDeletedMeanwhile() {
+		UUID id = characterService.create(createRequest(), owner).getId();
+
+		CompletableFuture<Void> second = new TransactionTemplate(transactionManager).execute(tx -> {
+			characterService.delete(id, owner);
+			CompletableFuture<Void> waiting = CompletableFuture.runAsync(() -> characterService.delete(id, owner));
+			await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+					"select count(*) from pg_locks where not granted", Integer.class) > 0);
+			return waiting;
+		});
+
+		assertThat(second).failsWithin(Duration.ofSeconds(10))
+				.withThrowableOfType(ExecutionException.class)
+				.withCauseInstanceOf(CharacterVersionConflictException.class);
+		assertThat(characterService.listOwnedBy(owner)).isEmpty();
 	}
 
 	// ---------- permissions: one section per row of the table in domain.md ----------

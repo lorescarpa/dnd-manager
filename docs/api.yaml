@@ -215,6 +215,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            Il personaggio è stato modificato o eliminato da un'altra richiesta durante
+            l'eliminazione. Il client può ricaricare la scheda e riprovare.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
 
   /campaigns:
     get:

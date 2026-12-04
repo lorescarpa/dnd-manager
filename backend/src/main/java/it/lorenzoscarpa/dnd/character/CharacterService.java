@@ -79,6 +79,13 @@ public class CharacterService {
 	@Transactional
 	public void delete(UUID characterId, UUID userId) {
 		characterRepository.delete(findOwned(characterId, userId));
+		try {
+			// @Version also protects the DELETE: it fails if another transaction has changed or
+			// deleted the character since we loaded it. Flush now to catch it here, as in update.
+			characterRepository.flush();
+		} catch (OptimisticLockingFailureException e) {
+			throw new CharacterVersionConflictException();
+		}
 	}
 
 	private CharacterEntity findReadable(UUID characterId, UUID userId) {
