@@ -69,8 +69,9 @@ Package per funzionalità sotto `it.lorenzoscarpa.dnd`, con flusso controller �
 | --- | --- |
 | `auth` | registrazione e login (`AuthController`, `AuthService`, caricamento utente per email) |
 | `user` | entità `UserEntity`, repository, `/users/me` |
+| `campaign` | campagne: API, permessi e join (`CampaignService`), codici d'invito (`InviteCodeGenerator`, senza Spring) |
 | `character` | schede personaggio: API, permessi (`CharacterService`), conversione in DTO (`CharacterMapper`), formule D&D (`CharacterRules`, senza Spring) |
-| `common.json` | `JsonConfig`: impostazioni di Jackson non esprimibili in `application.yaml` (rifiuto dei `null` nelle liste) |
+| `common.json` | `JsonConfig`: impostazioni di Jackson non esprimibili in `application.yaml` (rifiuto dei `null` nelle liste, `inviteCode` omesso per i non DM) |
 | `common.security` | catena di sicurezza, JWT (`JwtConfig`, `TokenService`), utente corrente (`CurrentUser`) |
 | `common.error` | `ApiExceptionHandler`: tutti gli errori come Problem Details (RFC 9457) |
 
@@ -90,14 +91,14 @@ Lo schema è gestito solo da **Flyway**, in `src/main/resources/db/migration`.
 
 | Tipo | Strumento | Esempio |
 | --- | --- | --- |
-| Unitari | JUnit 5, senza Spring | `CharacterRulesTest`, `TokenServiceTest` |
+| Unitari | JUnit 5, senza Spring | `CharacterRulesTest`, `InviteCodeGeneratorTest`, `TokenServiceTest` |
 | Lettura JSON e validazione dei DTO | `@JsonTest` + Bean Validation | `CharacterUpdateRequestTest` |
-| Livello web | `@WebMvcTest` con la sicurezza reale (`SecurityTestConfig`) e service mockati | `AuthControllerTest`, `CharacterControllerTest` |
-| Repository | `@DataJpaTest` + Testcontainers | `UserRepositoryTest`, `CharacterRepositoryTest` |
-| Service (regole, permessi, concorrenza) | `@SpringBootTest` + Testcontainers, senza `@Transactional` | `CharacterServiceTest` |
-| Integrazione | `@SpringBootTest` + MockMvc + Testcontainers | `AuthIntegrationTest`, `CharacterIntegrationTest` |
+| Livello web | `@WebMvcTest` con la sicurezza reale (`SecurityTestConfig`) e service mockati | `AuthControllerTest`, `CharacterControllerTest`, `CampaignControllerTest` |
+| Repository | `@DataJpaTest` + Testcontainers | `UserRepositoryTest`, `CharacterRepositoryTest`, `CampaignRepositoryTest` |
+| Service (regole, permessi, concorrenza) | `@SpringBootTest` + Testcontainers, senza `@Transactional` | `CharacterServiceTest`, `CampaignServiceTest` |
+| Integrazione | `@SpringBootTest` + MockMvc + Testcontainers | `AuthIntegrationTest`, `CharacterIntegrationTest`, `CampaignIntegrationTest` |
 
-`CharacterServiceTest` non è `@Transactional`: ogni chiamata al service usa la propria transazione,
+I test dei service non sono `@Transactional`: ogni chiamata al service usa la propria transazione,
 come in produzione. I dati non vengono annullati a fine test, quindi ogni test crea nuovi utenti.
 
 Le proprietà solo per i test (es. il segreto JWT) sono in
@@ -109,5 +110,3 @@ Le proprietà solo per i test (es. il segreto JWT) sono in
   **Authorize** e incolla l'`accessToken`.
 - **REST Client** (VS Code): [api.http](api.http) contiene un percorso completo con due utenti (DM e
   giocatore). Esegui le richieste in ordine: token e id vengono salvati automaticamente.
-  Le richieste sulle campagne, e quelle che richiedono un personaggio in campagna, non funzionano
-  ancora: gli endpoint `/campaigns` sono da implementare.

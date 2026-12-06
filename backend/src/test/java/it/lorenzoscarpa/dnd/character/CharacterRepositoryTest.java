@@ -1,11 +1,15 @@
 package it.lorenzoscarpa.dnd.character;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import it.lorenzoscarpa.dnd.TestcontainersConfiguration;
+import it.lorenzoscarpa.dnd.campaign.CampaignEntity;
+import it.lorenzoscarpa.dnd.campaign.CampaignRepository;
 import it.lorenzoscarpa.dnd.user.UserEntity;
 import it.lorenzoscarpa.dnd.user.UserRepository;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -16,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -34,6 +39,9 @@ class CharacterRepositoryTest {
 
 	@Autowired
 	private UserRepository userRepository;
+
+	@Autowired
+	private CampaignRepository campaignRepository;
 
 	@Autowired
 	private EntityManager em;
@@ -249,18 +257,91 @@ class CharacterRepositoryTest {
 		assertThat(characterRepository.isReadableBy(UUID.randomUUID(), owner)).isFalse();
 	}
 
+	// ---------- join / leave a campaign ----------
+
+	@Test
+	void joinLinksAnOwnCharacterWithoutCampaignAndKeepsItsVersion() {
+		CharacterEntity character = characterRepository.saveAndFlush(newCharacter(owner, "Aragorn"));
+		UUID campaign = newCampaign(newUser("dm@example.com"), "AAAA1111");
+		Instant now = Instant.parse("2030-01-01T00:00:00Z");
+
+		assertThat(characterRepository.joinCampaign(character.getId(), owner, campaign, now)).isEqualTo(1);
+
+		CharacterEntity loaded = characterRepository.findById(character.getId()).orElseThrow();
+		assertThat(loaded.getCampaignId()).isEqualTo(campaign);
+		assertThat(loaded.getUpdatedAt()).isEqualTo(now);
+		assertThat(loaded.getVersion()).isZero();
+	}
+
+	@Test
+	void joinChangesNothingIfTheCharacterIsAlreadyInACampaign() {
+		UUID dm = newUser("dm@example.com");
+		UUID first = newCampaign(dm, "AAAA1111");
+		UUID id = characterInCampaign(owner, first);
+
+		assertThat(characterRepository.joinCampaign(id, owner, newCampaign(dm, "BBBB2222"), Instant.now())).isZero();
+		assertThat(characterRepository.findById(id).orElseThrow().getCampaignId()).isEqualTo(first);
+	}
+
+	@Test
+	void joinChangesNothingIfTheCharacterBelongsToSomeoneElse() {
+		UUID id = characterRepository.saveAndFlush(newCharacter(owner, "Aragorn")).getId();
+		UUID campaign = newCampaign(newUser("dm@example.com"), "AAAA1111");
+
+		assertThat(characterRepository.joinCampaign(id, newUser("thief@example.com"), campaign, Instant.now()))
+				.isZero();
+		assertThat(characterRepository.findById(id).orElseThrow().getCampaignId()).isNull();
+	}
+
+	@Test
+	void joinFailsIfTheUserAlreadyHasACharacterInTheCampaign() {
+		UUID campaign = newCampaign(newUser("dm@example.com"), "AAAA1111");
+		characterInCampaign(owner, campaign);
+		UUID second = characterRepository.saveAndFlush(newCharacter(owner, "Boromir")).getId();
+
+		assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() ->
+				characterRepository.joinCampaign(second, owner, campaign, Instant.now()));
+	}
+
+	@Test
+	void leaveUnlinksOnlyFromTheGivenCampaign() {
+		UUID dm = newUser("dm@example.com");
+		UUID campaign = newCampaign(dm, "AAAA1111");
+		UUID id = characterInCampaign(owner, campaign);
+
+		assertThat(characterRepository.leaveCampaign(id, newCampaign(dm, "BBBB2222"), Instant.now())).isZero();
+		assertThat(characterRepository.leaveCampaign(id, campaign, Instant.now())).isEqualTo(1);
+
+		CharacterEntity loaded = characterRepository.findById(id).orElseThrow();
+		assertThat(loaded.getCampaignId()).isNull();
+		assertThat(loaded.getVersion()).isZero();
+	}
+
+	/**
+	 * The bulk UPDATE goes straight to the database. clearAutomatically empties the persistence
+	 * context, so the next read reloads the row instead of returning the copy already in memory.
+	 */
+	@Test
+	void entityReadAfterJoinIsNotStale() {
+		CharacterEntity character = characterRepository.saveAndFlush(newCharacter(owner, "Aragorn"));
+		UUID campaign = newCampaign(newUser("dm@example.com"), "AAAA1111");
+
+		characterRepository.joinCampaign(character.getId(), owner, campaign, Instant.now());
+
+		assertThat(characterRepository.findById(character.getId()).orElseThrow().getCampaignId())
+				.isEqualTo(campaign);
+	}
+
 	// ---------- helpers ----------
 
 	private UUID newUser(String email) {
 		return userRepository.saveAndFlush(new UserEntity(email, "hash", "User")).getId();
 	}
 
-	/** No Campaign entity yet: insert the row directly. */
 	private UUID newCampaign(UUID dmId, String inviteCode) {
-		UUID id = UUID.randomUUID();
-		jdbc.update("insert into campaigns (id, title, dm_id, invite_code) values (?, ?, ?, ?)",
-				id, "Campaign " + inviteCode, dmId, inviteCode);
-		return id;
+		CampaignEntity campaign = new CampaignEntity(dmId, inviteCode);
+		campaign.setTitle("Campaign " + inviteCode);
+		return campaignRepository.saveAndFlush(campaign).getId();
 	}
 
 	private UUID characterInCampaign(UUID ownerId, UUID campaignId) {

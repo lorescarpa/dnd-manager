@@ -2,6 +2,11 @@ package it.lorenzoscarpa.dnd.common.error;
 
 import it.lorenzoscarpa.dnd.auth.EmailAlreadyUsedException;
 import it.lorenzoscarpa.dnd.auth.PasswordTooLongException;
+import it.lorenzoscarpa.dnd.campaign.CampaignNotFoundException;
+import it.lorenzoscarpa.dnd.campaign.CharacterNotInCampaignException;
+import it.lorenzoscarpa.dnd.campaign.InviteCodeNotFoundException;
+import it.lorenzoscarpa.dnd.campaign.JoinConflictException;
+import it.lorenzoscarpa.dnd.campaign.JoinNotAllowedException;
 import it.lorenzoscarpa.dnd.character.CharacterNotFoundException;
 import it.lorenzoscarpa.dnd.character.CharacterVersionConflictException;
 import it.lorenzoscarpa.dnd.character.CurrentHpExceedsMaxHpException;
@@ -119,7 +124,19 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage()));
 	}
 
+	/** Same response whether the campaign does not exist or the user may not read it. */
+	@ExceptionHandler({ CampaignNotFoundException.class, InviteCodeNotFoundException.class,
+			CharacterNotInCampaignException.class })
+	ResponseEntity<ProblemDetail> handleCampaignNotFound(RuntimeException ex) {
+		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage()));
+	}
+
 	// ---------- 409 ----------
+
+	@ExceptionHandler(JoinConflictException.class)
+	ResponseEntity<ProblemDetail> handleJoinConflict(JoinConflictException ex) {
+		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage()));
+	}
 
 	@ExceptionHandler(CharacterVersionConflictException.class)
 	ResponseEntity<ProblemDetail> handleCharacterVersionConflict(CharacterVersionConflictException ex) {
@@ -129,6 +146,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(EmailAlreadyUsedException.class)
 	ResponseEntity<ProblemDetail> handleEmailAlreadyUsed(EmailAlreadyUsedException ex) {
 		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage()));
+	}
+
+	// ---------- 422 ----------
+
+	/** Well-formed request that breaks a domain rule (the character is not yours, you are the DM). */
+	@ExceptionHandler(JoinNotAllowedException.class)
+	ResponseEntity<ProblemDetail> handleJoinNotAllowed(JoinNotAllowedException ex) {
+		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage()));
 	}
 
 	// ---------- 500 ----------
