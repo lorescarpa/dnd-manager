@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -88,5 +89,25 @@ public class CustomFeatureEntity {
 		this.recharge = recharge;
 		this.description = description;
 		this.usesSpent = maxUses == null ? 0 : Math.min(usesSpent, maxUses);
+	}
+
+	/** Sets the spent uses (using the feature, or resetting it by hand); 0 ≤ value ≤ maxUses. */
+	public void setUsesSpent(int value) {
+		if (maxUses == null) {
+			throw new RuleViolationException("The custom feature has unlimited uses: nothing to spend");
+		}
+		if (value > maxUses) {
+			throw new RuleViolationException("usesSpent must be at most maxUses (" + maxUses + ")");
+		}
+		this.usesSpent = value;
+	}
+
+	/** Back to 0 spent uses if the feature recharges with one of the given rests; true if changed. */
+	boolean recharge(Set<Recharge> rests) {
+		if (recharge == null || !rests.contains(recharge) || usesSpent == 0) {
+			return false;
+		}
+		usesSpent = 0;
+		return true;
 	}
 }

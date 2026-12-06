@@ -3,7 +3,10 @@ package it.lorenzoscarpa.dnd.character;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
 import it.lorenzoscarpa.dnd.api.model.DamageRequest;
 import it.lorenzoscarpa.dnd.api.model.DamageResult;
+import it.lorenzoscarpa.dnd.api.model.ShortRestRequest;
 import it.lorenzoscarpa.dnd.common.error.InvalidField;
+import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -12,8 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Combat actions on hit points and state (docs/domain.md, "Combattimento"). Only the owner may
- * use them: readers get 403, everyone else 404, as for the PUT of the character.
+ * Combat actions on hit points and state, rests and uses of custom features (docs/domain.md,
+ * "Combattimento"). Only the owner may use them: readers get 403, everyone else 404, as for the
+ * PUT of the character.
  *
  * <p>Every action loads the character with a row lock ({@link CharacterRepository#findByIdForUpdate})
  * instead of checking a version sent by the client: concurrent actions wait for each other. They
@@ -108,6 +112,62 @@ public class CombatService {
 	@Transactional
 	public CharacterSheet endConcentration(UUID characterId, UUID userId) {
 		return change(characterId, userId, UnaryOperator.identity());
+	}
+
+	// ---------- custom features and rests ----------
+
+	/** Using the feature (uses + 1) or resetting it by hand. Allowed in any state (a counter). */
+	@Transactional
+	public CharacterSheet setCustomFeatureUsesSpent(UUID characterId, UUID featureId, int usesSpent, UUID userId) {
+		return change(characterId, userId, character -> {
+			CustomFeatureEntity feature = character.findCustomFeature(featureId)
+					.orElseThrow(CustomFeatureNotFoundException::new);
+			int before = feature.getUsesSpent();
+			feature.setUsesSpent(usesSpent);
+			if (before != usesSpent) {
+				character.touch();
+			}
+			return character;
+		});
+	}
+
+	@Transactional
+	public CharacterSheet shortRest(UUID characterId, ShortRestRequest request, UUID userId) {
+		return change(characterId, userId, character -> {
+			List<InvalidField> errors = new ArrayList<>(
+					RestRules.checkHitDiceRolls(request.getHitDiceRolls(), character.getCharacterClass().hitDie()));
+			if (request.getSlotRecovery() != null && !request.getSlotRecovery().isEmpty()) {
+				errors.add(new InvalidField("slotRecovery", "spell slots are not available yet: must be empty"));
+			}
+			if (!errors.isEmpty()) {
+				throw new InvalidCharacterException(errors);
+			}
+			RestRules.ShortRestOutcome outcome = RestRules.shortRest(character.vitalState(),
+					character.getHitDiceSpent(), character.getLevel(), request.getHitDiceRolls(),
+					CharacterRules.abilityModifier(character.getAbilityScores().score(AbilityKey.CON)),
+					effectiveMaxHp(character));
+			character.applyVitalState(outcome.state());
+			character.setHitDiceSpent(outcome.hitDiceSpent());
+			if (character.rechargeCustomFeatures(EnumSet.of(Recharge.SHORT_REST))) {
+				character.touch();
+			}
+			return character;
+		});
+	}
+
+	@Transactional
+	public CharacterSheet longRest(UUID characterId, UUID userId) {
+		return change(characterId, userId, character -> {
+			RestRules.LongRestOutcome outcome = RestRules.longRest(character.vitalState(),
+					character.getHitDiceSpent(), character.getLevel(), character.getExhaustion(), character.getMaxHp());
+			character.applyVitalState(outcome.state());
+			character.setHitDiceSpent(outcome.hitDiceSpent());
+			character.setExhaustion(outcome.exhaustion());
+			if (character.rechargeCustomFeatures(EnumSet.of(Recharge.SHORT_REST, Recharge.LONG_REST))) {
+				character.touch();
+			}
+			return character;
+		});
 	}
 
 	// ---------- helpers ----------

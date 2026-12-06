@@ -315,6 +315,25 @@ public class CharacterEntity {
 		return Collections.unmodifiableList(customFeatures);
 	}
 
+	/** Recharges the features with one of the given rests (spent uses back to 0); true if any changed. */
+	public boolean rechargeCustomFeatures(Set<Recharge> rests) {
+		boolean changed = false;
+		for (CustomFeatureEntity feature : customFeatures) {
+			changed |= feature.recharge(rests);
+		}
+		return changed;
+	}
+
+	/**
+	 * Marks the character as changed when only a child entity changed (e.g. the spent uses of a
+	 * custom feature). Hibernate checks the version of the character only for its own columns:
+	 * without this the character would not be updated, and version and updatedAt would stay the
+	 * same. Setting updatedAt makes it dirty; @UpdateTimestamp then writes the real time.
+	 */
+	public void touch() {
+		updatedAt = Instant.now();
+	}
+
 	public Optional<CustomFeatureEntity> findCustomFeature(UUID featureId) {
 		return customFeatures.stream().filter(feature -> featureId.equals(feature.getId())).findFirst();
 	}

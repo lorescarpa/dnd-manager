@@ -376,9 +376,51 @@ Authorization: Bearer {{playerToken}}
 DELETE {{baseUrl}}/characters/{{characterId}}/concentration
 Authorization: Bearer {{playerToken}}
 
-### Riposo lungo → 501 (passo successivo)
+### Usa il privilegio personalizzato (usi spesi = 1; oltre maxUses → 422)
+PUT {{baseUrl}}/characters/{{characterId}}/custom-features/{{getCharacter.response.body.$.customFeatures[0].id}}/uses-spent
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "usesSpent": 1 }
+
+### Privilegio che non appartiene al personaggio → 404
+PUT {{baseUrl}}/characters/{{characterId}}/custom-features/00000000-0000-0000-0000-000000000000/uses-spent
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "usesSpent": 1 }
+
+### Riposo breve: spendi due dadi vita (d10 del guerriero; ognuno + mod. COS, minimo 0)
+POST {{baseUrl}}/characters/{{characterId}}/short-rest
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "hitDiceRolls": [7, 2] }
+
+### Riposo breve con un tiro oltre il dado vita della classe → 400 su hitDiceRolls[0]
+POST {{baseUrl}}/characters/{{characterId}}/short-rest
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "hitDiceRolls": [12] }
+
+### Riposo breve con recupero di slot → 400 (gli slot arrivano con i dati SRD)
+POST {{baseUrl}}/characters/{{characterId}}/short-rest
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "hitDiceRolls": [], "slotRecovery": [{ "level": 1, "count": 1 }] }
+
+### Riposo lungo (richiede almeno 1 PF; indebolimento − 1, PF al massimo, metà dei dadi vita)
 POST {{baseUrl}}/characters/{{characterId}}/long-rest
 Authorization: Bearer {{playerToken}}
+
+### Lancia un incantesimo → 501 (arriva con i dati SRD)
+POST {{baseUrl}}/characters/{{characterId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "fire-bolt", "method": "CANTRIP" }
 
 ### Il DM applica danni a un personaggio non in campagna → 404
 POST {{baseUrl}}/characters/{{characterId}}/damage

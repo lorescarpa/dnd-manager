@@ -23,8 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
  * HTTP only, as {@link CharacterController}: rules and permissions are in {@link CombatService}.
  *
  * <p>The generated interface has no default methods, so every operation of the Combat tag must be
- * here. Rests, uses of custom features and spell casts come in later steps: until then they answer
- * 501 Not Implemented (ResponseStatusException is turned into Problem Details by the parent class
+ * here. Spell casts come with the SRD data: until then they answer 501 Not Implemented (ResponseStatusException is turned into Problem Details by the parent class
  * of ApiExceptionHandler).
  */
 @RestController
@@ -89,26 +88,28 @@ public class CombatController implements CombatApi {
 		return ResponseEntity.ok(combatService.endConcentration(id, currentUser.id()));
 	}
 
-	// ---------- later steps ----------
-
-	@Override
-	public ResponseEntity<SpellCastResult> castSpell(UUID id, SpellCastRequest request) {
-		throw notImplementedYet();
-	}
-
 	@Override
 	public ResponseEntity<CharacterSheet> setCustomFeatureUsesSpent(UUID id, UUID featureId,
 			UsesSpentRequest request) {
-		throw notImplementedYet();
+		return ResponseEntity.ok(
+				combatService.setCustomFeatureUsesSpent(id, featureId, request.getUsesSpent(), currentUser.id()));
 	}
 
 	@Override
 	public ResponseEntity<CharacterSheet> shortRest(UUID id, ShortRestRequest request) {
-		throw notImplementedYet();
+		return ResponseEntity.ok(combatService.shortRest(id, request, currentUser.id()));
 	}
 
 	@Override
 	public ResponseEntity<CharacterSheet> longRest(UUID id) {
+		return ResponseEntity.ok(combatService.longRest(id, currentUser.id()));
+	}
+
+	// ---------- later steps ----------
+
+	/** Needs the spell catalog and the spell slots (SRD phase). */
+	@Override
+	public ResponseEntity<SpellCastResult> castSpell(UUID id, SpellCastRequest request) {
 		throw notImplementedYet();
 	}
 

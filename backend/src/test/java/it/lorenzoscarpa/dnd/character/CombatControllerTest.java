@@ -20,6 +20,7 @@ import it.lorenzoscarpa.dnd.api.model.DamageResult;
 import it.lorenzoscarpa.dnd.common.error.InvalidField;
 import it.lorenzoscarpa.dnd.common.security.CurrentUser;
 import it.lorenzoscarpa.dnd.common.security.SecurityTestConfig;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -48,6 +49,7 @@ class CombatControllerTest {
 
 	private static final UUID USER = UUID.randomUUID();
 	private static final UUID CHARACTER = UUID.randomUUID();
+	private static final UUID FEATURE = UUID.randomUUID();
 	private static final CharacterSheet SHEET = new CharacterSheet().id(CHARACTER).version(3);
 
 	@Autowired
@@ -89,7 +91,12 @@ class CombatControllerTest {
 				Arguments.of(json(put("/characters/{id}/exhaustion", CHARACTER), "{ \"level\": 6 }"), "exhaustion"),
 				Arguments.of(put("/characters/{id}/conditions/{c}", CHARACTER, "PRONE"), "addCondition"),
 				Arguments.of(delete("/characters/{id}/conditions/{c}", CHARACTER, "PRONE"), "removeCondition"),
-				Arguments.of(delete("/characters/{id}/concentration", CHARACTER), "endConcentration"));
+				Arguments.of(delete("/characters/{id}/concentration", CHARACTER), "endConcentration"),
+				Arguments.of(json(put("/characters/{id}/custom-features/{f}/uses-spent", CHARACTER, FEATURE),
+						"{ \"usesSpent\": 2 }"), "usesSpent"),
+				Arguments.of(json(post("/characters/{id}/short-rest", CHARACTER), "{ \"hitDiceRolls\": [3, 12] }"),
+						"shortRest"),
+				Arguments.of(post("/characters/{id}/long-rest", CHARACTER), "longRest"));
 	}
 
 	@ParameterizedTest(name = "{1}")
@@ -104,6 +111,11 @@ class CombatControllerTest {
 		given(combatService.addCondition(CHARACTER, Condition.PRONE, USER)).willReturn(SHEET);
 		given(combatService.removeCondition(CHARACTER, Condition.PRONE, USER)).willReturn(SHEET);
 		given(combatService.endConcentration(CHARACTER, USER)).willReturn(SHEET);
+		given(combatService.setCustomFeatureUsesSpent(CHARACTER, FEATURE, 2, USER)).willReturn(SHEET);
+		given(combatService.shortRest(eq(CHARACTER),
+				argThat(rest -> rest.getHitDiceRolls().equals(List.of(3, 12)) && rest.getSlotRecovery().isEmpty()),
+				eq(USER))).willReturn(SHEET);
+		given(combatService.longRest(CHARACTER, USER)).willReturn(SHEET);
 
 		// Only the stub with the exact arguments returns the sheet: a wrong value gives an empty body.
 		perform(request)
@@ -113,6 +125,8 @@ class CombatControllerTest {
 	}
 
 	// ---------- 400 ----------
+
+	private static final String USES_SPENT = "/custom-features/" + FEATURE + "/uses-spent";
 
 	static Stream<Arguments> invalidBodies() {
 		return Stream.of(
@@ -126,13 +140,23 @@ class CombatControllerTest {
 				Arguments.of("/temporary-hp", "{ \"amount\": -1 }", "amount"),
 				Arguments.of("/death-saves", "{ \"roll\": 0 }", "roll"),
 				Arguments.of("/death-saves", "{ \"roll\": 21 }", "roll"),
-				Arguments.of("/exhaustion", "{ \"level\": 7 }", "level"));
+				Arguments.of("/exhaustion", "{ \"level\": 7 }", "level"),
+				Arguments.of(USES_SPENT, "{ \"usesSpent\": -1 }", "usesSpent"),
+				Arguments.of(USES_SPENT, "{ }", "usesSpent"),
+				Arguments.of("/short-rest", "{ }", "hitDiceRolls"),
+				Arguments.of("/short-rest", "{ \"hitDiceRolls\": [3, 0] }", "hitDiceRolls[1]"),
+				Arguments.of("/short-rest", "{ \"hitDiceRolls\": [13] }", "hitDiceRolls[0]"),
+				Arguments.of("/short-rest", "{ \"hitDiceRolls\": " + Collections.nCopies(21, 1) + " }",
+						"hitDiceRolls"),
+				Arguments.of("/short-rest",
+						"{ \"hitDiceRolls\": [], \"slotRecovery\": [{ \"level\": 6, \"count\": 1 }] }",
+						"slotRecovery[0].level"));
 	}
 
 	@ParameterizedTest(name = "{0} {1}")
 	@MethodSource("invalidBodies")
 	void invalidBodyReturns400OnTheField(String path, String body, String field) throws Exception {
-		MockHttpServletRequestBuilder request = path.equals("/temporary-hp") || path.equals("/exhaustion")
+		MockHttpServletRequestBuilder request = List.of("/temporary-hp", "/exhaustion", USES_SPENT).contains(path)
 				? put("/characters/{id}" + path, CHARACTER)
 				: post("/characters/{id}" + path, CHARACTER);
 
@@ -184,6 +208,16 @@ class CombatControllerTest {
 	}
 
 	@Test
+	void customFeatureOfAnotherCharacterReturns404() throws Exception {
+		given(combatService.setCustomFeatureUsesSpent(any(), any(), any(Integer.class), any()))
+				.willThrow(new CustomFeatureNotFoundException());
+
+		expectProblem(perform(json(put("/characters/{id}/custom-features/{f}/uses-spent", CHARACTER, FEATURE),
+				"{ \"usesSpent\": 1 }")), 404)
+				.andExpect(jsonPath("$.detail").value("Custom feature not found"));
+	}
+
+	@Test
 	void someoneElsesCharacterReturns403() throws Exception {
 		given(combatService.stabilize(any(), any())).willThrow(new AccessDeniedException("internal detail"));
 
@@ -202,20 +236,10 @@ class CombatControllerTest {
 
 	// ---------- later steps ----------
 
-	static Stream<MockHttpServletRequestBuilder> notImplementedYet() {
-		return Stream.of(
-				json(post("/characters/{id}/spell-casts", CHARACTER),
-						"{ \"spell\": \"fire-bolt\", \"method\": \"CANTRIP\" }"),
-				json(put("/characters/{id}/custom-features/{f}/uses-spent", CHARACTER, UUID.randomUUID()),
-						"{ \"usesSpent\": 1 }"),
-				json(post("/characters/{id}/short-rest", CHARACTER), "{ \"hitDiceRolls\": [] }"),
-				post("/characters/{id}/long-rest", CHARACTER));
-	}
-
-	@ParameterizedTest
-	@MethodSource("notImplementedYet")
-	void actionsOfLaterStepsReturn501(MockHttpServletRequestBuilder request) throws Exception {
-		expectProblem(perform(request), 501);
+	@Test
+	void spellCastReturns501UntilTheSrdData() throws Exception {
+		expectProblem(perform(json(post("/characters/{id}/spell-casts", CHARACTER),
+				"{ \"spell\": \"fire-bolt\", \"method\": \"CANTRIP\" }")), 501);
 
 		verifyNoInteractions(combatService);
 	}

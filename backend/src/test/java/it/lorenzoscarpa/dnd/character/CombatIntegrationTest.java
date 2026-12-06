@@ -93,7 +93,13 @@ class CombatIntegrationTest {
 				action("add condition", id -> put("/characters/{id}/conditions/PRONE", id), null),
 				action("remove condition", id -> delete("/characters/{id}/conditions/PRONE", id), "condition"),
 				// Nothing to end yet: the version stays 0, so it is checked apart.
-				action("end concentration", id -> delete("/characters/{id}/concentration", id), null));
+				action("end concentration", id -> delete("/characters/{id}/concentration", id), null),
+				// The feature added by prepare("feature") has the id of its character (see there).
+				action("uses spent", id -> json(put("/characters/{id}/custom-features/{f}/uses-spent", id, id),
+						"{ \"usesSpent\": 1 }"), "feature"),
+				action("short rest", id -> json(post("/characters/{id}/short-rest", id), "{ \"hitDiceRolls\": [4] }"),
+						"current_hp = 5"),
+				action("long rest", id -> post("/characters/{id}/long-rest", id), "current_hp = 5"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -120,6 +126,40 @@ class CombatIntegrationTest {
 				.andExpect(jsonPath(name.equals("damage") ? "$.character.id" : "$.id").value(id));
 		int expectedVersion = name.equals("end concentration") ? 0 : 1;
 		perform(get("/characters/{id}", id), owner).andExpect(jsonPath("$.version").value(expectedVersion));
+	}
+
+	/** The owner can read the other character, but the feature is not part of this one. */
+	@Test
+	void customFeatureOfAnotherCharacterReturns404() throws Exception {
+		UUID other = UUID.fromString(create(owner));
+		insertFeature(other, other);
+
+		perform(json(put("/characters/{id}/custom-features/{f}/uses-spent", id, other), "{ \"usesSpent\": 1 }"),
+				owner)
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.detail").value("Custom feature not found"));
+	}
+
+	@Test
+	void restsGoThroughJson() throws Exception {
+		perform(json(post("/characters/{id}/damage", id), "{ \"amount\": 10, \"damageType\": \"FIRE\" }"), owner)
+				.andExpect(status().isOk());
+
+		// Fighter: d10 hit dice, CON 15 (+2), level 1.
+		perform(json(post("/characters/{id}/short-rest", id), "{ \"hitDiceRolls\": [11] }"), owner)
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors[0].field").value("hitDiceRolls[0]"));
+		perform(json(post("/characters/{id}/short-rest", id), "{ \"hitDiceRolls\": [3] }"), owner)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.currentHp").value(7))
+				.andExpect(jsonPath("$.hitDiceSpent").value(1));
+		perform(json(post("/characters/{id}/short-rest", id), "{ \"hitDiceRolls\": [3] }"), owner)
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.detail").value("Not enough hit dice: 1 spent, 0 available"));
+		perform(post("/characters/{id}/long-rest", id), owner)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.currentHp").value(12))
+				.andExpect(jsonPath("$.hitDiceSpent").value(0));
 	}
 
 	@Test
@@ -185,17 +225,31 @@ class CombatIntegrationTest {
 		return Arguments.of(name, request, allowedState);
 	}
 
-	/** "condition" adds PRONE; anything else is the SET clause of an UPDATE. */
+	/**
+	 * "condition" adds PRONE; "feature" adds a custom feature whose id is the id of the character
+	 * (unique, and known to a request built from the character id); anything else is the SET
+	 * clause of an UPDATE.
+	 */
 	private void prepare(String allowedState) {
 		UUID characterId = UUID.fromString(id);
 		if (allowedState == null) {
 			return;
 		}
-		if (allowedState.equals("condition")) {
+		if (allowedState.equals("feature")) {
+			insertFeature(characterId, characterId);
+		} else if (allowedState.equals("condition")) {
 			jdbc.update("insert into character_conditions (character_id, condition) values (?, 'PRONE')", characterId);
 		} else {
 			jdbc.update("update characters set " + allowedState + " where id = ?", characterId);
 		}
+	}
+
+	/** A custom feature with 2 uses that recharge on a short rest. */
+	private void insertFeature(UUID featureId, UUID characterId) {
+		jdbc.update("""
+				insert into custom_features (id, character_id, position, name, action_cost, max_uses, recharge)
+				values (?, ?, 0, 'Battle Cry', 'BONUS_ACTION', 2, 'SHORT_REST')
+				""", featureId, characterId);
 	}
 
 	private String create(UUID user) throws Exception {
