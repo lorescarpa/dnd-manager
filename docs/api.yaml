@@ -1014,7 +1014,9 @@ components:
 
     InviteCode:
       type: string
-      description: 8 caratteri alfanumerici casuali, unico.
+      description: |
+        8 caratteri alfanumerici casuali, unico. Il backend genera solo maiuscole e cifre;
+        maiuscole e minuscole sono equivalenti quando si entra in una campagna.
       pattern: "^[A-Za-z0-9]{8}$"
 
     InviteCodeResponse:

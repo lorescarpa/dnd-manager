@@ -15,9 +15,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import it.lorenzoscarpa.dnd.TestcontainersConfiguration;
+import it.lorenzoscarpa.dnd.campaign.CampaignEntity;
+import it.lorenzoscarpa.dnd.campaign.CampaignRepository;
+import it.lorenzoscarpa.dnd.campaign.InviteCodeGenerator;
 import it.lorenzoscarpa.dnd.common.security.TokenService;
 import it.lorenzoscarpa.dnd.user.UserEntity;
 import it.lorenzoscarpa.dnd.user.UserRepository;
+import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +53,9 @@ class CharacterIntegrationTest {
 
 	@Autowired
 	private UserRepository userRepository;
+
+	@Autowired
+	private CampaignRepository campaignRepository;
 
 	@Autowired
 	private TokenService tokenService;
@@ -195,12 +202,10 @@ class CharacterIntegrationTest {
 		return userRepository.save(new UserEntity(UUID.randomUUID() + "@example.com", "hash", "User")).getId();
 	}
 
-	/** No Campaign entity yet: insert the row directly. */
 	private UUID newCampaign(UUID dmId) {
-		UUID id = UUID.randomUUID();
-		jdbc.update("insert into campaigns (id, title, dm_id, invite_code) values (?, ?, ?, ?)",
-				id, "Campaign", dmId, id.toString().substring(0, 8));
-		return id;
+		CampaignEntity campaign = new CampaignEntity(dmId, new InviteCodeGenerator(new Random()).next());
+		campaign.setTitle("Campaign");
+		return campaignRepository.save(campaign).getId();
 	}
 
 	/** Joining a campaign is not implemented yet: set the column directly. */

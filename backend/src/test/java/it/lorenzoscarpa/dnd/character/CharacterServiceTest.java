@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.awaitility.Awaitility.await;
 
 import it.lorenzoscarpa.dnd.TestcontainersConfiguration;
+import it.lorenzoscarpa.dnd.campaign.CampaignEntity;
+import it.lorenzoscarpa.dnd.campaign.CampaignRepository;
+import it.lorenzoscarpa.dnd.campaign.InviteCodeGenerator;
 import it.lorenzoscarpa.dnd.api.model.AbilityKey;
 import it.lorenzoscarpa.dnd.api.model.AbilityScores;
 import it.lorenzoscarpa.dnd.api.model.AbilityValues;
@@ -23,6 +26,7 @@ import it.lorenzoscarpa.dnd.user.UserNotFoundException;
 import it.lorenzoscarpa.dnd.user.UserRepository;
 import java.time.Duration;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -62,6 +66,9 @@ class CharacterServiceTest {
 
 	@Autowired
 	private UserRepository userRepository;
+
+	@Autowired
+	private CampaignRepository campaignRepository;
 
 	@Autowired
 	private JdbcTemplate jdbc;
@@ -477,12 +484,10 @@ class CharacterServiceTest {
 		return userRepository.save(new UserEntity(UUID.randomUUID() + "@example.com", "hash", "User")).getId();
 	}
 
-	/** No Campaign entity yet: insert the row directly. */
 	private UUID newCampaign(UUID dmId) {
-		UUID id = UUID.randomUUID();
-		jdbc.update("insert into campaigns (id, title, dm_id, invite_code) values (?, ?, ?, ?)",
-				id, "Campaign", dmId, id.toString().substring(0, 8));
-		return id;
+		CampaignEntity campaign = new CampaignEntity(dmId, new InviteCodeGenerator(new Random()).next());
+		campaign.setTitle("Campaign");
+		return campaignRepository.save(campaign).getId();
 	}
 
 	/** Joining a campaign is not implemented yet: set the column directly. */

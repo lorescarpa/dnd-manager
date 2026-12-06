@@ -1,8 +1,10 @@
 package it.lorenzoscarpa.dnd.character;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -22,18 +24,49 @@ public interface CharacterRepository extends JpaRepository<CharacterEntity, UUID
 	 * True if the user may read the character: owner, DM of its campaign, or owner of another
 	 * character in the same campaign. False also when the character does not exist.
 	 *
-	 * <p>Native SQL because there is no Campaign entity yet (see decisions.md): JPQL can only
-	 * query mapped entities. To be rewritten in JPQL with the campaign step.
+	 * <p>When campaign_id is null, "o.campaignId = c.campaignId" is never true (null = null is
+	 * not true in SQL), so characters without a campaign are readable only by their owner.
 	 */
-	@Query(nativeQuery = true, value = """
-			select exists (
-				select 1 from characters c
-				where c.id = :characterId
-				  and (c.owner_id = :userId
-				       or exists (select 1 from campaigns k
-				                  where k.id = c.campaign_id and k.dm_id = :userId)
-				       or exists (select 1 from characters other
-				                  where other.campaign_id = c.campaign_id and other.owner_id = :userId)))
+	@Query("""
+			select count(c) > 0 from CharacterEntity c
+			where c.id = :characterId
+			  and (c.ownerId = :userId
+			       or exists (select 1 from CampaignEntity k
+			                  where k.id = c.campaignId and k.dmId = :userId)
+			       or exists (select 1 from CharacterEntity o
+			                  where o.campaignId = c.campaignId and o.ownerId = :userId))
 			""")
 	boolean isReadableBy(@Param("characterId") UUID characterId, @Param("userId") UUID userId);
+
+	/**
+	 * Links the character to the campaign only if it belongs to the user and has no campaign yet.
+	 * Returns the rows changed: 0 means the condition no longer held (e.g. a concurrent join won).
+	 * One atomic UPDATE, so two joins of the same character cannot both succeed.
+	 *
+	 * <p>A bulk UPDATE bypasses the entity: @Version is not incremented on purpose (campaignId is not
+	 * part of what PUT replaces), and @UpdateTimestamp does not run, so the time is passed in.
+	 * flushAutomatically writes pending entity changes first; clearAutomatically empties the
+	 * persistence context afterwards, so no stale copy of the character stays in memory.
+	 *
+	 * <p>Throws DataIntegrityViolationException if the user already has a character in the campaign
+	 * (constraint uq_characters_owner_campaign).
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("""
+			update CharacterEntity c
+			set c.campaignId = :campaignId, c.updatedAt = :now
+			where c.id = :characterId and c.ownerId = :ownerId and c.campaignId is null
+			""")
+	int joinCampaign(@Param("characterId") UUID characterId, @Param("ownerId") UUID ownerId,
+			@Param("campaignId") UUID campaignId, @Param("now") Instant now);
+
+	/** Unlinks the character only if it is linked to this campaign; returns the rows changed. */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("""
+			update CharacterEntity c
+			set c.campaignId = null, c.updatedAt = :now
+			where c.id = :characterId and c.campaignId = :campaignId
+			""")
+	int leaveCampaign(@Param("characterId") UUID characterId, @Param("campaignId") UUID campaignId,
+			@Param("now") Instant now);
 }
