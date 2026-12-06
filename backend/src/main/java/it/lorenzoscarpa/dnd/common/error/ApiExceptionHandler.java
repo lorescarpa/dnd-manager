@@ -9,7 +9,7 @@ import it.lorenzoscarpa.dnd.campaign.JoinConflictException;
 import it.lorenzoscarpa.dnd.campaign.JoinNotAllowedException;
 import it.lorenzoscarpa.dnd.character.CharacterNotFoundException;
 import it.lorenzoscarpa.dnd.character.CharacterVersionConflictException;
-import it.lorenzoscarpa.dnd.character.CurrentHpExceedsMaxHpException;
+import it.lorenzoscarpa.dnd.character.InvalidCharacterException;
 import it.lorenzoscarpa.dnd.user.UserNotFoundException;
 import java.util.Comparator;
 import java.util.List;
@@ -83,10 +83,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 				List.of(new InvalidField("password", ex.getMessage()))));
 	}
 
-	@ExceptionHandler(CurrentHpExceedsMaxHpException.class)
-	ResponseEntity<ProblemDetail> handleCurrentHpExceedsMaxHp(CurrentHpExceedsMaxHpException ex) {
-		return respond(validationProblem("Request validation failed",
-				List.of(new InvalidField("currentHp", ex.getMessage()))));
+	/** Rules across fields of the character: same response as the generated validation. */
+	@ExceptionHandler(InvalidCharacterException.class)
+	ResponseEntity<ProblemDetail> handleInvalidCharacter(InvalidCharacterException ex) {
+		return respond(validationProblem("Request validation failed", ex.getErrors()));
 	}
 
 	// ---------- 401 / 403 ----------

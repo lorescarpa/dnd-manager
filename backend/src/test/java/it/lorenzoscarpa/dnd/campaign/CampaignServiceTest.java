@@ -15,6 +15,7 @@ import it.lorenzoscarpa.dnd.api.model.CharacterCreateRequest;
 import it.lorenzoscarpa.dnd.api.model.JoinCampaignRequest;
 import it.lorenzoscarpa.dnd.api.model.Participant;
 import it.lorenzoscarpa.dnd.api.model.Race;
+import it.lorenzoscarpa.dnd.api.model.Subrace;
 import it.lorenzoscarpa.dnd.character.CharacterService;
 import it.lorenzoscarpa.dnd.user.UserEntity;
 import it.lorenzoscarpa.dnd.user.UserNotFoundException;
@@ -452,6 +453,7 @@ class CampaignServiceTest {
 
 	private UUID newCharacter(UUID ownerId, String name) {
 		return characterService.create(new CharacterCreateRequest(name, Race.DWARF, CharacterClass.FIGHTER,
-				Alignment.LAWFUL_GOOD, new AbilityScores(10, 10, 10, 10, 10, 10), 10, 10), ownerId).getId();
+				Alignment.LAWFUL_GOOD, new AbilityScores(10, 10, 10, 10, 10, 10), 10, 10)
+				.subrace(Subrace.HILL_DWARF), ownerId).getId();
 	}
 }

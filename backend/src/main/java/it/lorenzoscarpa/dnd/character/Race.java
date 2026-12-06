@@ -1,7 +1,8 @@
 package it.lorenzoscarpa.dnd.character;
 
 /**
- * SRD 5.1 base races (no subraces), with their base walking speed in feet.
+ * SRD 5.1 base races (the subrace is a separate field, see Subrace), with their base walking
+ * speed in feet.
  * Constant names match the API codes (see Race in api.yaml).
  */
 public enum Race {

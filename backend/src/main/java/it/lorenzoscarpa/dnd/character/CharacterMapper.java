@@ -1,12 +1,22 @@
 package it.lorenzoscarpa.dnd.character;
 
 import it.lorenzoscarpa.dnd.api.model.AbilityValues;
+import it.lorenzoscarpa.dnd.api.model.Attack;
+import it.lorenzoscarpa.dnd.api.model.AttackOption;
+import it.lorenzoscarpa.dnd.api.model.AttackRequest;
 import it.lorenzoscarpa.dnd.api.model.CharacterCreateRequest;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
 import it.lorenzoscarpa.dnd.api.model.CharacterUpdateRequest;
+import it.lorenzoscarpa.dnd.api.model.CustomFeature;
+import it.lorenzoscarpa.dnd.api.model.CustomFeatureRequest;
+import it.lorenzoscarpa.dnd.api.model.DeathSaves;
+import it.lorenzoscarpa.dnd.api.model.Defenses;
+import it.lorenzoscarpa.dnd.api.model.DiceRoll;
 import it.lorenzoscarpa.dnd.api.model.InventoryItem;
 import it.lorenzoscarpa.dnd.api.model.InventoryItemRequest;
+import it.lorenzoscarpa.dnd.api.model.Spellcasting;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -23,7 +33,7 @@ import java.util.function.ToIntFunction;
  *
  * <p>{@link #toSheet} reads lazy collections, so it must be called inside a transaction.
  *
- * <p>Some API types have the same simple name as the domain ones: for those, the unqualified name
+ * <p>Many API types have the same simple name as the domain ones: for those, the unqualified name
  * is the domain type and the API one is written in full. Enums are converted by name
  * (DomainEnumsTest checks that the names match).
  */
@@ -41,7 +51,8 @@ final class CharacterMapper {
 
 	/**
 	 * New character, with the defaults of api.yaml for the optional fields. Optional collections
-	 * can be null: the client may send an explicit {@code null}.
+	 * can be null: the client may send an explicit {@code null}. The combat state starts at rest
+	 * (the entity defaults: nothing spent, no condition).
 	 */
 	static CharacterEntity toEntity(CharacterCreateRequest request, UUID ownerId) {
 		Race race = convert(request.getRace(), Race.class);
@@ -50,44 +61,63 @@ final class CharacterMapper {
 		CharacterEntity entity = new CharacterEntity(ownerId);
 		entity.setName(request.getName());
 		entity.setRace(race);
+		entity.setSubrace(convertNullable(request.getSubrace(), Subrace.class));
+		entity.setDraconicAncestry(convertNullable(request.getDraconicAncestry(), DraconicAncestry.class));
 		entity.setCharacterClass(convert(request.getCharacterClass(), CharacterClass.class));
-		entity.setSubclass(request.getSubclass());
+		entity.setSubclass(convertNullable(request.getSubclass(), Subclass.class));
+		entity.setCustomSubclassName(request.getCustomSubclassName());
 		entity.setLevel(Objects.requireNonNullElse(request.getLevel(), 1));
 		entity.setAlignment(convert(request.getAlignment(), Alignment.class));
 		entity.setAbilityScores(toDomain(request.getAbilityScores()));
 		entity.replaceSavingThrowProficiencies(
-				convertAll(Objects.requireNonNullElse(request.getSavingThrowProficiencies(), Set.of()), AbilityKey.class));
-		entity.replaceSkillProficiencies(
-				convertAll(Objects.requireNonNullElse(request.getSkillProficiencies(), Set.of()), SkillKey.class));
+				convertAll(orEmpty(request.getSavingThrowProficiencies()), AbilityKey.class));
+		entity.replaceSkillProficiencies(convertAll(orEmpty(request.getSkillProficiencies()), SkillKey.class));
+		entity.replaceSkillExpertise(convertAll(orEmpty(request.getSkillExpertise()), SkillKey.class));
 		entity.setArmorClass(request.getArmorClass());
+		entity.setArmorWorn(request.getArmorWorn() == null
+				? ArmorCategory.NONE
+				: convert(request.getArmorWorn(), ArmorCategory.class));
+		entity.setShieldEquipped(Boolean.TRUE.equals(request.getShieldEquipped()));
 		entity.setSpeed(Objects.requireNonNullElse(request.getSpeed(), race.baseSpeed()));
 		entity.setMaxHp(maxHp);
 		entity.setCurrentHp(Objects.requireNonNullElse(request.getCurrentHp(), maxHp));
 		entity.setTemporaryHp(Objects.requireNonNullElse(request.getTemporaryHp(), 0));
-		entity.replaceInventory(toItems(Objects.requireNonNullElse(request.getInventory(), List.of())));
+		entity.replaceInventory(toItems(orEmpty(request.getInventory())));
+		entity.replaceAttacks(toAttacks(orEmpty(request.getAttacks())));
+		entity.replaceCustomFeatures(toCustomFeatures(orEmpty(request.getCustomFeatures()), entity));
 		return entity;
 	}
 
 	/**
-	 * Replaces every editable field. No defaults: all fields except subclass are required.
-	 * Owner, campaign and version are never taken from the request.
+	 * Replaces every editable field. No defaults: only subrace, draconic ancestry, subclass and its
+	 * custom name are optional (omitted = none). Owner, campaign, version and combat state are
+	 * never taken from the request; spent hit dice are only lowered to the new level.
 	 */
 	static void update(CharacterEntity entity, CharacterUpdateRequest request) {
 		entity.setName(request.getName());
 		entity.setRace(convert(request.getRace(), Race.class));
+		entity.setSubrace(convertNullable(request.getSubrace(), Subrace.class));
+		entity.setDraconicAncestry(convertNullable(request.getDraconicAncestry(), DraconicAncestry.class));
 		entity.setCharacterClass(convert(request.getCharacterClass(), CharacterClass.class));
-		entity.setSubclass(request.getSubclass());
+		entity.setSubclass(convertNullable(request.getSubclass(), Subclass.class));
+		entity.setCustomSubclassName(request.getCustomSubclassName());
 		entity.setLevel(request.getLevel());
 		entity.setAlignment(convert(request.getAlignment(), Alignment.class));
 		entity.setAbilityScores(toDomain(request.getAbilityScores()));
 		entity.replaceSavingThrowProficiencies(convertAll(request.getSavingThrowProficiencies(), AbilityKey.class));
 		entity.replaceSkillProficiencies(convertAll(request.getSkillProficiencies(), SkillKey.class));
+		entity.replaceSkillExpertise(convertAll(request.getSkillExpertise(), SkillKey.class));
 		entity.setArmorClass(request.getArmorClass());
+		entity.setArmorWorn(convert(request.getArmorWorn(), ArmorCategory.class));
+		entity.setShieldEquipped(request.getShieldEquipped());
 		entity.setSpeed(request.getSpeed());
 		entity.setMaxHp(request.getMaxHp());
 		entity.setCurrentHp(request.getCurrentHp());
 		entity.setTemporaryHp(request.getTemporaryHp());
 		entity.replaceInventory(toItems(request.getInventory()));
+		entity.replaceAttacks(toAttacks(request.getAttacks()));
+		entity.replaceCustomFeatures(toCustomFeatures(request.getCustomFeatures(), entity));
+		entity.setHitDiceSpent(Math.min(entity.getHitDiceSpent(), request.getLevel()));
 	}
 
 	// ---------- responses ----------
@@ -105,51 +135,155 @@ final class CharacterMapper {
 	/** The entity must already be flushed: id, version and timestamps are set by then. */
 	static CharacterSheet toSheet(CharacterEntity entity) {
 		AbilityScores scores = entity.getAbilityScores();
+		CharacterClass characterClass = entity.getCharacterClass();
+		Subclass subclass = entity.getSubclass();
+		int level = entity.getLevel();
 		Set<AbilityKey> savingThrows = entity.getSavingThrowProficiencies();
 		Set<SkillKey> skills = entity.getSkillProficiencies();
-		int proficiencyBonus = CharacterRules.proficiencyBonus(entity.getLevel());
+		Set<SkillKey> expertise = entity.getSkillExpertise();
+		Set<Condition> conditions = entity.getConditions();
+		int proficiencyBonus = CharacterRules.proficiencyBonus(level);
+		ToIntFunction<AbilityKey> modifier = ability -> CharacterRules.abilityModifier(scores.score(ability));
+		ToIntFunction<AbilityKey> untrainedBonus = ability ->
+				CharacterRules.untrainedCheckBonus(ability, characterClass, subclass, level);
+		Map<String, Integer> skillValues = skillValues(skills, expertise, proficiencyBonus, modifier, untrainedBonus);
+		VitalStatus vitalStatus = CharacterRules.vitalStatus(
+				entity.isDead(), entity.getCurrentHp(), entity.getDeathSaveSuccesses());
 
-		// Named setters: the 27-argument constructor would make it easy to swap two ints.
+		// Named setters: the constructor with every argument would make it easy to swap two ints.
 		return new CharacterSheet()
 				.id(entity.getId())
 				.ownerId(entity.getOwnerId())
 				.campaignId(entity.getCampaignId())
 				.name(entity.getName())
 				.race(convert(entity.getRace(), it.lorenzoscarpa.dnd.api.model.Race.class))
-				.characterClass(convert(entity.getCharacterClass(),
-						it.lorenzoscarpa.dnd.api.model.CharacterClass.class))
-				.subclass(entity.getSubclass())
-				.level(entity.getLevel())
+				.subrace(convertNullable(entity.getSubrace(), it.lorenzoscarpa.dnd.api.model.Subrace.class))
+				.draconicAncestry(convertNullable(entity.getDraconicAncestry(),
+						it.lorenzoscarpa.dnd.api.model.DraconicAncestry.class))
+				.characterClass(convert(characterClass, it.lorenzoscarpa.dnd.api.model.CharacterClass.class))
+				.subclass(convertNullable(subclass, it.lorenzoscarpa.dnd.api.model.Subclass.class))
+				.customSubclassName(entity.getCustomSubclassName())
+				.level(level)
 				.alignment(convert(entity.getAlignment(), it.lorenzoscarpa.dnd.api.model.Alignment.class))
 				.abilityScores(toDto(scores))
 				.savingThrowProficiencies(convertAll(savingThrows, it.lorenzoscarpa.dnd.api.model.AbilityKey.class))
 				.skillProficiencies(convertAll(skills, it.lorenzoscarpa.dnd.api.model.SkillKey.class))
+				.skillExpertise(convertAll(expertise, it.lorenzoscarpa.dnd.api.model.SkillKey.class))
+				.featureChoices(List.of()) // stored with the SRD catalog
 				.armorClass(entity.getArmorClass())
+				.armorWorn(convert(entity.getArmorWorn(), it.lorenzoscarpa.dnd.api.model.ArmorCategory.class))
+				.shieldEquipped(entity.isShieldEquipped())
 				.speed(entity.getSpeed())
 				.maxHp(entity.getMaxHp())
 				.currentHp(entity.getCurrentHp())
 				.temporaryHp(entity.getTemporaryHp())
-				.inventory(toDtos(entity.getInventory()))
+				.inventory(toItemDtos(entity.getInventory()))
+				.attacks(entity.getAttacks().stream().map(CharacterMapper::toDto).toList())
+				.spells(List.of()) // stored with the SRD catalog
+				.customFeatures(entity.getCustomFeatures().stream().map(CharacterMapper::toDto).toList())
+				.hitDiceSpent(entity.getHitDiceSpent())
+				.exhaustion(entity.getExhaustion())
+				.deathSaves(new DeathSaves()
+						.successes(entity.getDeathSaveSuccesses())
+						.failures(entity.getDeathSaveFailures()))
+				.conditions(convertAll(conditions, it.lorenzoscarpa.dnd.api.model.Condition.class))
+				.concentration(null) // needs the SRD spell catalog
+				.spellSlots(List.of()) // needs the SRD class tables
+				.pactMagic(null) // needs the SRD class tables
+				.resources(List.of()) // come with the automated features
+				.activeEffects(List.of()) // come with the automated features
 				.version(Math.toIntExact(entity.getVersion()))
 				.createdAt(entity.getCreatedAt().atOffset(ZoneOffset.UTC))
 				.updatedAt(entity.getUpdatedAt().atOffset(ZoneOffset.UTC))
-				.abilityModifiers(abilityValues(ability -> CharacterRules.abilityModifier(scores.score(ability))))
+				.abilityModifiers(abilityValues(modifier))
 				.proficiencyBonus(proficiencyBonus)
-				.initiative(CharacterRules.initiative(scores))
+				.initiative(CharacterRules.initiative(scores, untrainedBonus.applyAsInt(AbilityKey.DEX)))
 				.savingThrows(abilityValues(ability -> CharacterRules.savingThrow(
-						CharacterRules.abilityModifier(scores.score(ability)),
-						savingThrows.contains(ability),
-						proficiencyBonus)))
-				.skills(skillValues(scores, skills, proficiencyBonus))
-				.passivePerception(CharacterRules.passivePerception(scores, entity.getLevel(), skills));
+						modifier.applyAsInt(ability), savingThrows.contains(ability), proficiencyBonus)))
+				.skills(skillValues)
+				.passivePerception(CharacterRules.passivePerception(skillValues.get(SkillKey.PERCEPTION.name())))
+				.effectiveMaxHp(CharacterRules.effectiveMaxHp(entity.getMaxHp(), entity.getExhaustion()))
+				.hitDie(convert(characterClass.hitDie(), it.lorenzoscarpa.dnd.api.model.Die.class))
+				.effectiveSpeed(CharacterRules.effectiveSpeed(
+						entity.getSpeed(), entity.getExhaustion(), conditions, vitalStatus))
+				.vitalStatus(convert(vitalStatus, it.lorenzoscarpa.dnd.api.model.VitalStatus.class))
+				.spellcasting(characterClass.spellcastingAbility(level)
+						.map(ability -> new Spellcasting()
+								.ability(convert(ability, it.lorenzoscarpa.dnd.api.model.AbilityKey.class))
+								.saveDc(CharacterRules.spellSaveDc(proficiencyBonus, modifier.applyAsInt(ability)))
+								.attackBonus(CharacterRules.spellAttackBonus(
+										proficiencyBonus, modifier.applyAsInt(ability))))
+						.orElse(null))
+				.attackOptions(attackOptions(entity, proficiencyBonus, modifier))
+				.defenses(new Defenses()
+						.resistances(convertAll(
+								CharacterRules.racialResistances(entity.getRace(), entity.getDraconicAncestry()),
+								it.lorenzoscarpa.dnd.api.model.DamageType.class))
+						.immunities(List.of())
+						.vulnerabilities(List.of()));
 	}
 
-	// ---------- helpers ----------
+	// ---------- helpers: requests ----------
 
 	private static AbilityScores toDomain(it.lorenzoscarpa.dnd.api.model.AbilityScores dto) {
 		return new AbilityScores(
 				dto.getSTR(), dto.getDEX(), dto.getCON(), dto.getINT(), dto.getWIS(), dto.getCHA());
 	}
+
+	private static List<InventoryItemEntity> toItems(List<InventoryItemRequest> items) {
+		return items.stream()
+				.map(item -> new InventoryItemEntity(item.getName(), item.getQuantity(), item.getNotes()))
+				.toList();
+	}
+
+	private static List<AttackEntity> toAttacks(List<AttackRequest> attacks) {
+		return attacks.stream()
+				.map(attack -> AttackEntity.builder()
+						.name(attack.getName())
+						.kind(convert(attack.getKind(), AttackKind.class))
+						.ability(convert(attack.getAbility(), AbilityKey.class))
+						.proficient(attack.getProficient())
+						.damageDiceCount(attack.getDamageDiceCount())
+						.damageDie(convert(attack.getDamageDie(), Die.class))
+						.versatileDie(convertNullable(attack.getVersatileDie(), Die.class))
+						.damageType(convert(attack.getDamageType(), DamageType.class))
+						.magicBonus(Objects.requireNonNullElse(attack.getMagicBonus(), 0))
+						.properties(convertAll(orEmpty(attack.getProperties()), WeaponProperty.class))
+						.normalRange(attack.getNormalRange())
+						.longRange(attack.getLongRange())
+						.srdWeapon(attack.getSrdWeapon())
+						.notes(attack.getNotes())
+						.build())
+				.toList();
+	}
+
+	/**
+	 * A request with an id edits that feature of the character (ids are checked by
+	 * {@link CharacterValidator#checkRequestReferences} first); one without an id is new.
+	 */
+	private static List<CustomFeatureEntity> toCustomFeatures(List<CustomFeatureRequest> features,
+			CharacterEntity character) {
+		List<CustomFeatureEntity> result = new ArrayList<>();
+		for (CustomFeatureRequest request : features) {
+			String name = request.getName();
+			String source = request.getSource();
+			int minLevel = Objects.requireNonNullElse(request.getMinLevel(), 1);
+			ActionCost actionCost = convert(request.getActionCost(), ActionCost.class);
+			Integer maxUses = request.getMaxUses();
+			Recharge recharge = convertNullable(request.getRecharge(), Recharge.class);
+			String description = request.getDescription();
+			if (request.getId() == null) {
+				result.add(new CustomFeatureEntity(name, source, minLevel, actionCost, maxUses, recharge, description));
+			} else {
+				CustomFeatureEntity feature = character.findCustomFeature(request.getId()).orElseThrow();
+				feature.edit(name, source, minLevel, actionCost, maxUses, recharge, description);
+				result.add(feature);
+			}
+		}
+		return result;
+	}
+
+	// ---------- helpers: responses ----------
 
 	private static it.lorenzoscarpa.dnd.api.model.AbilityScores toDto(AbilityScores scores) {
 		return new it.lorenzoscarpa.dnd.api.model.AbilityScores(
@@ -167,41 +301,129 @@ final class CharacterMapper {
 				value.applyAsInt(AbilityKey.CHA));
 	}
 
-	private static Map<String, Integer> skillValues(AbilityScores scores, Set<SkillKey> proficiencies,
-			int proficiencyBonus) {
+	private static Map<String, Integer> skillValues(Set<SkillKey> proficiencies, Set<SkillKey> expertise,
+			int proficiencyBonus, ToIntFunction<AbilityKey> modifier, ToIntFunction<AbilityKey> untrainedBonus) {
 		Map<String, Integer> values = new LinkedHashMap<>(); // keeps the enum order in the JSON
 		for (SkillKey skill : SkillKey.values()) {
+			CharacterRules.Proficiency proficiency = expertise.contains(skill)
+					? CharacterRules.Proficiency.EXPERTISE
+					: proficiencies.contains(skill)
+							? CharacterRules.Proficiency.PROFICIENT
+							: CharacterRules.Proficiency.NONE;
 			values.put(skill.name(), CharacterRules.skill(
-					CharacterRules.abilityModifier(scores.score(skill.ability())),
-					proficiencies.contains(skill),
-					proficiencyBonus));
+					modifier.applyAsInt(skill.ability()),
+					proficiency,
+					proficiencyBonus,
+					untrainedBonus.applyAsInt(skill.ability())));
 		}
 		return values;
-	}
-
-	private static List<InventoryItemEntity> toItems(List<InventoryItemRequest> items) {
-		return items.stream()
-				.map(item -> new InventoryItemEntity(item.getName(), item.getQuantity(), item.getNotes()))
-				.toList();
 	}
 
 	/**
 	 * Sorted here too: @OrderBy only applies when the list is loaded from the database, while
 	 * after a create or update it is still in the order sent by the client.
 	 */
-	private static List<InventoryItem> toDtos(List<InventoryItemEntity> items) {
+	private static List<InventoryItem> toItemDtos(List<InventoryItemEntity> items) {
 		return items.stream()
 				.sorted(BY_NAME)
 				.map(item -> new InventoryItem(item.getId(), item.getName(), item.getQuantity(), item.getNotes()))
 				.toList();
 	}
 
+	private static Attack toDto(AttackEntity attack) {
+		return new Attack()
+				.id(attack.getId())
+				.name(attack.getName())
+				.kind(convert(attack.getKind(), it.lorenzoscarpa.dnd.api.model.AttackKind.class))
+				.ability(convert(attack.getAbility(), it.lorenzoscarpa.dnd.api.model.AbilityKey.class))
+				.proficient(attack.isProficient())
+				.damageDiceCount(attack.getDamageDiceCount())
+				.damageDie(convert(attack.getDamageDie(), it.lorenzoscarpa.dnd.api.model.Die.class))
+				.versatileDie(convertNullable(attack.getVersatileDie(), it.lorenzoscarpa.dnd.api.model.Die.class))
+				.damageType(convert(attack.getDamageType(), it.lorenzoscarpa.dnd.api.model.DamageType.class))
+				.magicBonus(attack.getMagicBonus())
+				.properties(convertAll(attack.getProperties(), it.lorenzoscarpa.dnd.api.model.WeaponProperty.class))
+				.normalRange(attack.getNormalRange())
+				.longRange(attack.getLongRange())
+				.srdWeapon(attack.getSrdWeapon())
+				.notes(attack.getNotes());
+	}
+
+	private static CustomFeature toDto(CustomFeatureEntity feature) {
+		return new CustomFeature()
+				.id(feature.getId())
+				.name(feature.getName())
+				.source(feature.getSource())
+				.minLevel(feature.getMinLevel())
+				.actionCost(convert(feature.getActionCost(), it.lorenzoscarpa.dnd.api.model.ActionCost.class))
+				.maxUses(feature.getMaxUses())
+				.recharge(convertNullable(feature.getRecharge(), it.lorenzoscarpa.dnd.api.model.Recharge.class))
+				.usesSpent(feature.getUsesSpent())
+				.description(feature.getDescription());
+	}
+
+	/** One option per user attack, in their order, then the unarmed strike. */
+	private static List<AttackOption> attackOptions(CharacterEntity entity, int proficiencyBonus,
+			ToIntFunction<AbilityKey> modifier) {
+		int criticalRange = CharacterRules.criticalRange(entity.getSubclass(), entity.getLevel());
+		List<AttackOption> options = new ArrayList<>();
+		for (AttackEntity attack : entity.getAttacks()) {
+			int abilityModifier = modifier.applyAsInt(attack.getAbility());
+			int damageBonus = CharacterRules.damageBonus(abilityModifier, attack.getMagicBonus());
+			options.add(new AttackOption()
+					.attackId(attack.getId())
+					.name(attack.getName())
+					.kind(convert(attack.getKind(), it.lorenzoscarpa.dnd.api.model.AttackKind.class))
+					.toHitBonus(CharacterRules.attackBonus(
+							abilityModifier, attack.isProficient(), proficiencyBonus, attack.getMagicBonus()))
+					.damage(diceRoll(attack.getDamageDiceCount(), attack.getDamageDie(), damageBonus))
+					.versatileDamage(attack.getVersatileDie() == null
+							? null
+							: diceRoll(attack.getDamageDiceCount(), attack.getVersatileDie(), damageBonus))
+					.damageType(convert(attack.getDamageType(), it.lorenzoscarpa.dnd.api.model.DamageType.class))
+					.criticalRange(criticalRange)
+					.normalRange(attack.getNormalRange())
+					.longRange(attack.getLongRange()));
+		}
+		int strength = modifier.applyAsInt(AbilityKey.STR);
+		options.add(new AttackOption()
+				.attackId(null)
+				.name(CharacterRules.UNARMED_STRIKE)
+				.kind(it.lorenzoscarpa.dnd.api.model.AttackKind.MELEE)
+				.toHitBonus(CharacterRules.attackBonus(strength, true, proficiencyBonus, 0))
+				.damage(new DiceRoll().count(0).die(null).bonus(CharacterRules.unarmedDamage(strength)))
+				.versatileDamage(null)
+				.damageType(it.lorenzoscarpa.dnd.api.model.DamageType.BLUDGEONING)
+				.criticalRange(criticalRange)
+				.normalRange(null)
+				.longRange(null));
+		return options;
+	}
+
+	private static DiceRoll diceRoll(int count, Die die, int bonus) {
+		return new DiceRoll().count(count).die(convert(die, it.lorenzoscarpa.dnd.api.model.Die.class)).bonus(bonus);
+	}
+
+	// ---------- helpers: enums and collections ----------
+
 	private static <T extends Enum<T>> T convert(Enum<?> source, Class<T> target) {
 		return Enum.valueOf(target, source.name());
+	}
+
+	private static <T extends Enum<T>> T convertNullable(Enum<?> source, Class<T> target) {
+		return source == null ? null : convert(source, target);
 	}
 
 	/** Sorted in enum order: the entity stores sets, which have no order of their own. */
 	private static <T extends Enum<T>> List<T> convertAll(Collection<? extends Enum<?>> source, Class<T> target) {
 		return source.stream().map(value -> convert(value, target)).sorted().toList();
+	}
+
+	private static <T> Collection<T> orEmpty(Set<T> values) {
+		return values == null ? Set.of() : values;
+	}
+
+	private static <T> List<T> orEmpty(List<T> values) {
+		return values == null ? List.of() : values;
 	}
 }

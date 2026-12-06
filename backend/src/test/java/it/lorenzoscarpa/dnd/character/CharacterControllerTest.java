@@ -20,6 +20,7 @@ import it.lorenzoscarpa.dnd.api.model.CharacterClass;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
 import it.lorenzoscarpa.dnd.api.model.CharacterSummary;
 import it.lorenzoscarpa.dnd.api.model.Race;
+import it.lorenzoscarpa.dnd.common.error.InvalidField;
 import it.lorenzoscarpa.dnd.common.security.CurrentUser;
 import it.lorenzoscarpa.dnd.common.security.SecurityTestConfig;
 import java.util.List;
@@ -57,7 +58,7 @@ class CharacterControllerTest {
 
 	private static final String VALID_CREATE = """
 			{
-			  "name": "Thorin", "race": "DWARF", "characterClass": "FIGHTER", "alignment": "LAWFUL_GOOD",
+			  "name": "Thorin", "race": "DWARF", "subrace": "HILL_DWARF", "characterClass": "FIGHTER", "alignment": "LAWFUL_GOOD",
 			  "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
 			  "armorClass": 16, "maxHp": 12
 			}
@@ -65,10 +66,11 @@ class CharacterControllerTest {
 
 	private static final String VALID_UPDATE = """
 			{
-			  "name": "Thorin", "race": "DWARF", "characterClass": "FIGHTER", "level": 1,
+			  "name": "Thorin", "race": "DWARF", "subrace": "HILL_DWARF", "characterClass": "FIGHTER", "level": 1,
 			  "alignment": "LAWFUL_GOOD",
 			  "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
 			  "savingThrowProficiencies": [], "skillProficiencies": [], "armorClass": 16, "speed": 25,
+			  "skillExpertise": [], "featureChoices": [], "armorWorn": "NONE", "shieldEquipped": false, "attacks": [], "spells": [], "customFeatures": [],
 			  "maxHp": 12, "currentHp": 12, "temporaryHp": 0, "inventory": [], "version": 0
 			}
 			""";
@@ -166,7 +168,8 @@ class CharacterControllerTest {
 
 	@Test
 	void currentHpAboveMaxHpReturns400OnCurrentHp() throws Exception {
-		given(characterService.create(any(), any())).willThrow(new CurrentHpExceedsMaxHpException());
+		given(characterService.create(any(), any())).willThrow(new InvalidCharacterException(
+				List.of(new InvalidField("currentHp", "must be less than or equal to maxHp"))));
 
 		expectProblem(perform(json(post("/characters"), VALID_CREATE)), 400)
 				.andExpect(jsonPath("$.errors[0].field").value("currentHp"))

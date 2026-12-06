@@ -12,6 +12,7 @@ import it.lorenzoscarpa.dnd.api.model.AbilityKey;
 import it.lorenzoscarpa.dnd.api.model.AbilityScores;
 import it.lorenzoscarpa.dnd.api.model.AbilityValues;
 import it.lorenzoscarpa.dnd.api.model.Alignment;
+import it.lorenzoscarpa.dnd.api.model.ArmorCategory;
 import it.lorenzoscarpa.dnd.api.model.CharacterClass;
 import it.lorenzoscarpa.dnd.api.model.CharacterCreateRequest;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
@@ -21,6 +22,8 @@ import it.lorenzoscarpa.dnd.api.model.InventoryItem;
 import it.lorenzoscarpa.dnd.api.model.InventoryItemRequest;
 import it.lorenzoscarpa.dnd.api.model.Race;
 import it.lorenzoscarpa.dnd.api.model.SkillKey;
+import it.lorenzoscarpa.dnd.api.model.Subclass;
+import it.lorenzoscarpa.dnd.api.model.Subrace;
 import it.lorenzoscarpa.dnd.user.UserEntity;
 import it.lorenzoscarpa.dnd.user.UserNotFoundException;
 import it.lorenzoscarpa.dnd.user.UserRepository;
@@ -119,11 +122,11 @@ class CharacterServiceTest {
 	@Test
 	void createKeepsExplicitValuesInsteadOfDefaults() {
 		CharacterCreateRequest request = createRequest()
-				.subclass("Champion").level(5).speed(0).currentHp(0).temporaryHp(4);
+				.subclass(Subclass.CHAMPION).level(5).speed(0).currentHp(0).temporaryHp(4);
 
 		CharacterSheet sheet = characterService.create(request, owner);
 
-		assertThat(sheet.getSubclass()).isEqualTo("Champion");
+		assertThat(sheet.getSubclass()).isEqualTo(Subclass.CHAMPION);
 		assertThat(sheet.getLevel()).isEqualTo(5);
 		assertThat(sheet.getSpeed()).isZero();
 		assertThat(sheet.getCurrentHp()).isZero();
@@ -140,7 +143,7 @@ class CharacterServiceTest {
 
 	@Test
 	void createRejectsCurrentHpAboveMaxHp() {
-		assertThatExceptionOfType(CurrentHpExceedsMaxHpException.class)
+		assertThatExceptionOfType(InvalidCharacterException.class)
 				.isThrownBy(() -> characterService.create(createRequest().currentHp(13), owner));
 
 		assertThat(characterService.listOwnedBy(owner)).isEmpty();
@@ -250,7 +253,7 @@ class CharacterServiceTest {
 	void updateRejectsCurrentHpAboveMaxHp() {
 		CharacterSheet created = characterService.create(createRequest(), owner);
 
-		assertThatExceptionOfType(CurrentHpExceedsMaxHpException.class).isThrownBy(() ->
+		assertThatExceptionOfType(InvalidCharacterException.class).isThrownBy(() ->
 				characterService.update(created.getId(), updateRequest(0).currentHp(41), owner));
 
 		assertThat(characterService.get(created.getId(), owner)).isEqualTo(created);
@@ -500,12 +503,12 @@ class CharacterServiceTest {
 	/** Only the required fields. */
 	private static CharacterCreateRequest createRequest() {
 		return new CharacterCreateRequest("Thorin", Race.DWARF, CharacterClass.FIGHTER, Alignment.LAWFUL_GOOD,
-				new AbilityScores(16, 14, 12, 10, 8, 6), 16, 12);
+				new AbilityScores(16, 14, 12, 10, 8, 6), 16, 12).subrace(Subrace.HILL_DWARF);
 	}
 
 	private static CharacterCreateRequest fullCreateRequest() {
 		return createRequest()
-				.subclass("Champion")
+				.subclass(Subclass.CHAMPION)
 				.level(5)
 				.savingThrowProficiencies(Set.of(AbilityKey.STR, AbilityKey.CON))
 				.skillProficiencies(Set.of(SkillKey.STEALTH, SkillKey.PERCEPTION))
@@ -517,6 +520,7 @@ class CharacterServiceTest {
 		return new CharacterUpdateRequest()
 				.name("Lia")
 				.race(Race.ELF)
+				.subrace(Subrace.HIGH_ELF)
 				.characterClass(CharacterClass.WIZARD)
 				.level(9)
 				.alignment(Alignment.CHAOTIC_GOOD)
@@ -524,6 +528,8 @@ class CharacterServiceTest {
 				.savingThrowProficiencies(Set.of(AbilityKey.INT, AbilityKey.WIS))
 				.skillProficiencies(Set.of(SkillKey.ARCANA))
 				.armorClass(13)
+				.armorWorn(ArmorCategory.NONE)
+				.shieldEquipped(false)
 				.speed(35)
 				.maxHp(40)
 				.currentHp(31)

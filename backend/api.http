@@ -86,7 +86,7 @@ GET {{baseUrl}}/users/me
 # Personaggi (giocatore)
 ######################################################################
 
-### Crea un personaggio (level, speed, currentHp, temporaryHp con i default)
+### Crea un personaggio (level, speed, currentHp, temporaryHp, armorWorn… con i default)
 # @name createCharacter
 POST {{baseUrl}}/characters
 Authorization: Bearer {{playerToken}}
@@ -95,14 +95,23 @@ Content-Type: application/json
 {
   "name": "Thorin",
   "race": "DWARF",
+  "subrace": "HILL_DWARF",
   "characterClass": "FIGHTER",
-  "subclass": "Champion",
   "alignment": "LAWFUL_GOOD",
   "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
   "savingThrowProficiencies": ["STR", "CON"],
   "skillProficiencies": ["ATHLETICS", "PERCEPTION"],
   "armorClass": 16,
   "maxHp": 12,
+  "attacks": [
+    { "name": "Battleaxe", "kind": "MELEE", "ability": "STR", "proficient": true,
+      "damageDiceCount": 1, "damageDie": "D8", "versatileDie": "D10", "damageType": "SLASHING",
+      "properties": ["VERSATILE"] }
+  ],
+  "customFeatures": [
+    { "name": "Grido di battaglia", "source": "Regola della casa", "actionCost": "BONUS_ACTION",
+      "maxUses": 1, "recharge": "SHORT_REST" }
+  ],
   "inventory": [
     { "name": "Ascia da battaglia", "quantity": 1, "notes": "1d8 taglienti, versatile (1d10)" },
     { "name": "Razioni", "quantity": 5 }
@@ -125,6 +134,22 @@ Content-Type: application/json
   "currentHp": 10
 }
 
+### Crea un nano senza sottorazza e con una sottoclasse prima del 3° livello → 400 (due errori)
+POST {{baseUrl}}/characters
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{
+  "name": "Errore",
+  "race": "DWARF",
+  "characterClass": "FIGHTER",
+  "subclass": "CHAMPION",
+  "alignment": "NEUTRAL",
+  "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
+  "armorClass": 16,
+  "maxHp": 12
+}
+
 ### Crea inviando ownerId → 400 (campo non ammesso)
 POST {{baseUrl}}/characters
 Authorization: Bearer {{playerToken}}
@@ -134,6 +159,7 @@ Content-Type: application/json
   "ownerId": "00000000-0000-0000-0000-000000000000",
   "name": "Intruso",
   "race": "ELF",
+  "subrace": "HIGH_ELF",
   "characterClass": "ROGUE",
   "alignment": "CHAOTIC_NEUTRAL",
   "abilityScores": { "STR": 10, "DEX": 16, "CON": 12, "INT": 12, "WIS": 10, "CHA": 14 },
@@ -166,7 +192,8 @@ Authorization: Bearer {{playerToken}}
 GET {{baseUrl}}/characters/{{characterId}}
 Authorization: Bearer {{playerToken}}
 
-### Aggiorna la scheda (usa la version appena letta)
+### Aggiorna la scheda (usa la version appena letta; per conservare gli usi spesi dei privilegi
+### personalizzati rimanda il loro id, qui quello letto dalla scheda)
 PUT {{baseUrl}}/characters/{{characterId}}
 Authorization: Bearer {{playerToken}}
 Content-Type: application/json
@@ -175,21 +202,40 @@ Content-Type: application/json
   "version": {{getCharacter.response.body.$.version}},
   "name": "Thorin",
   "race": "DWARF",
+  "subrace": "HILL_DWARF",
   "characterClass": "FIGHTER",
-  "subclass": "Champion",
-  "level": 2,
+  "subclass": "CHAMPION",
+  "level": 3,
   "alignment": "LAWFUL_GOOD",
   "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
   "savingThrowProficiencies": ["STR", "CON"],
   "skillProficiencies": ["ATHLETICS", "PERCEPTION"],
+  "skillExpertise": [],
+  "featureChoices": [],
   "armorClass": 16,
+  "armorWorn": "MEDIUM",
+  "shieldEquipped": false,
   "speed": 25,
-  "maxHp": 20,
-  "currentHp": 14,
+  "maxHp": 28,
+  "currentHp": 20,
   "temporaryHp": 3,
   "inventory": [
     { "name": "Ascia da battaglia", "quantity": 1, "notes": "1d8 taglienti, versatile (1d10)" },
     { "name": "Razioni", "quantity": 4 }
+  ],
+  "attacks": [
+    { "name": "Battleaxe", "kind": "MELEE", "ability": "STR", "proficient": true,
+      "damageDiceCount": 1, "damageDie": "D8", "versatileDie": "D10", "damageType": "SLASHING",
+      "properties": ["VERSATILE"] },
+    { "name": "Handaxe", "kind": "MELEE", "ability": "STR", "proficient": true,
+      "damageDiceCount": 1, "damageDie": "D6", "damageType": "SLASHING",
+      "properties": ["LIGHT", "THROWN"], "normalRange": 20, "longRange": 60 }
+  ],
+  "spells": [],
+  "customFeatures": [
+    { "id": "{{getCharacter.response.body.$.customFeatures[0].id}}",
+      "name": "Grido di battaglia", "source": "Regola della casa", "actionCost": "BONUS_ACTION",
+      "maxUses": 1, "recharge": "SHORT_REST" }
   ]
 }
 
@@ -202,18 +248,26 @@ Content-Type: application/json
   "version": {{getCharacter.response.body.$.version}},
   "name": "Thorin",
   "race": "DWARF",
+  "subrace": "HILL_DWARF",
   "characterClass": "FIGHTER",
   "level": 2,
   "alignment": "LAWFUL_GOOD",
   "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
   "savingThrowProficiencies": [],
   "skillProficiencies": [],
+  "skillExpertise": [],
+  "featureChoices": [],
   "armorClass": 16,
+  "armorWorn": "NONE",
+  "shieldEquipped": false,
   "speed": 25,
   "maxHp": 20,
   "currentHp": 20,
   "temporaryHp": 0,
-  "inventory": []
+  "inventory": [],
+  "attacks": [],
+  "spells": [],
+  "customFeatures": []
 }
 
 ### Il DM legge un personaggio non suo e non in campagna → 404

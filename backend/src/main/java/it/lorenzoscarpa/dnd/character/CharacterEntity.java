@@ -23,6 +23,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -35,9 +36,12 @@ import org.hibernate.annotations.UpdateTimestamp;
 /**
  * Character sheet. Maps the {@code characters} table and its child tables (V1__init.sql).
  *
- * <p>The three collections are lazy and never fetched together in one query: joining them would
- * multiply rows (skills × saving throws × items). Lists use the {@link CharacterSummary}
+ * <p>The collections are lazy and never fetched together in one query: joining them would
+ * multiply rows (skills × saving throws × items × …). Lists use the {@link CharacterSummary}
  * projection and never touch them.
+ *
+ * <p>The combat state (hit dice, exhaustion, death saves, conditions) is not replaced by the
+ * PUT: it changes through combat actions and rests.
  *
  * <p>Collections are replaced through the {@code replace…} methods, which clear and refill the
  * same instance. Assigning a new collection would break Hibernate: it tracks changes on the
@@ -74,11 +78,25 @@ public class CharacterEntity {
 
 	@Setter
 	@Enumerated(EnumType.STRING)
+	private Subrace subrace;
+
+	@Setter
+	@Enumerated(EnumType.STRING)
+	@Column(name = "draconic_ancestry")
+	private DraconicAncestry draconicAncestry;
+
+	@Setter
+	@Enumerated(EnumType.STRING)
 	@Column(name = "character_class", nullable = false)
 	private CharacterClass characterClass;
 
 	@Setter
-	private String subclass;
+	@Enumerated(EnumType.STRING)
+	private Subclass subclass;
+
+	@Setter
+	@Column(name = "custom_subclass_name")
+	private String customSubclassName;
 
 	@Setter
 	@Column(nullable = false)
@@ -115,9 +133,25 @@ public class CharacterEntity {
 	@Column(name = "skill", nullable = false)
 	private Set<SkillKey> skillProficiencies = new HashSet<>();
 
+	@Getter(AccessLevel.NONE)
+	@ElementCollection
+	@CollectionTable(name = "character_skill_expertise", joinColumns = @JoinColumn(name = "character_id"))
+	@Enumerated(EnumType.STRING)
+	@Column(name = "skill", nullable = false)
+	private Set<SkillKey> skillExpertise = new HashSet<>();
+
 	@Setter
 	@Column(name = "armor_class", nullable = false)
 	private int armorClass;
+
+	@Setter
+	@Enumerated(EnumType.STRING)
+	@Column(name = "armor_worn", nullable = false)
+	private ArmorCategory armorWorn = ArmorCategory.NONE;
+
+	@Setter
+	@Column(name = "shield_equipped", nullable = false)
+	private boolean shieldEquipped;
 
 	@Setter
 	@Column(nullable = false)
@@ -140,6 +174,48 @@ public class CharacterEntity {
 	@OneToMany(mappedBy = "character", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("name")
 	private List<InventoryItemEntity> inventory = new ArrayList<>();
+
+	/** Saved and deleted with the character, in the order sent by the client. */
+	@Getter(AccessLevel.NONE)
+	@OneToMany(mappedBy = "character", cascade = CascadeType.ALL, orphanRemoval = true)
+	@OrderBy("position")
+	private List<AttackEntity> attacks = new ArrayList<>();
+
+	/** Saved and deleted with the character, in the order sent by the client. */
+	@Getter(AccessLevel.NONE)
+	@OneToMany(mappedBy = "character", cascade = CascadeType.ALL, orphanRemoval = true)
+	@OrderBy("position")
+	private List<CustomFeatureEntity> customFeatures = new ArrayList<>();
+
+	// ---------- combat state ----------
+
+	/** 0 ≤ hitDiceSpent ≤ level: lowered to the new level when the level goes down. */
+	@Setter
+	@Column(name = "hit_dice_spent", nullable = false)
+	private int hitDiceSpent;
+
+	@Setter
+	@Column(nullable = false)
+	private int exhaustion;
+
+	@Setter
+	@Column(name = "death_save_successes", nullable = false)
+	private int deathSaveSuccesses;
+
+	@Setter
+	@Column(name = "death_save_failures", nullable = false)
+	private int deathSaveFailures;
+
+	@Setter
+	@Column(nullable = false)
+	private boolean dead;
+
+	@Getter(AccessLevel.NONE)
+	@ElementCollection
+	@CollectionTable(name = "character_conditions", joinColumns = @JoinColumn(name = "character_id"))
+	@Enumerated(EnumType.STRING)
+	@Column(name = "condition", nullable = false)
+	private Set<Condition> conditions = new HashSet<>();
 
 	/**
 	 * Optimistic lock: Hibernate adds "where version = ?" to every UPDATE and increments it.
@@ -178,6 +254,56 @@ public class CharacterEntity {
 	public void replaceSkillProficiencies(Collection<SkillKey> skills) {
 		skillProficiencies.clear();
 		skillProficiencies.addAll(skills);
+	}
+
+	public Set<SkillKey> getSkillExpertise() {
+		return Collections.unmodifiableSet(skillExpertise);
+	}
+
+	public void replaceSkillExpertise(Collection<SkillKey> skills) {
+		skillExpertise.clear();
+		skillExpertise.addAll(skills);
+	}
+
+	public Set<Condition> getConditions() {
+		return Collections.unmodifiableSet(conditions);
+	}
+
+	public List<AttackEntity> getAttacks() {
+		return Collections.unmodifiableList(attacks);
+	}
+
+	/** Removed attacks are deleted (orphanRemoval); positions follow the order of the list. */
+	public void replaceAttacks(List<AttackEntity> newAttacks) {
+		attacks.clear();
+		for (int i = 0; i < newAttacks.size(); i++) {
+			AttackEntity attack = newAttacks.get(i);
+			attack.setCharacter(this);
+			attack.setPosition(i);
+			attacks.add(attack);
+		}
+	}
+
+	public List<CustomFeatureEntity> getCustomFeatures() {
+		return Collections.unmodifiableList(customFeatures);
+	}
+
+	public Optional<CustomFeatureEntity> findCustomFeature(UUID featureId) {
+		return customFeatures.stream().filter(feature -> featureId.equals(feature.getId())).findFirst();
+	}
+
+	/**
+	 * The list may contain features already in this character (edited in place, so they keep id
+	 * and spent uses) and new ones; features left out are deleted (orphanRemoval).
+	 */
+	public void replaceCustomFeatures(List<CustomFeatureEntity> features) {
+		customFeatures.clear();
+		for (int i = 0; i < features.size(); i++) {
+			CustomFeatureEntity feature = features.get(i);
+			feature.setCharacter(this);
+			feature.setPosition(i);
+			customFeatures.add(feature);
+		}
 	}
 
 	public List<InventoryItemEntity> getInventory() {
