@@ -269,6 +269,33 @@ public class CharacterEntity {
 		return Collections.unmodifiableSet(conditions);
 	}
 
+	/** Idempotent: adding a condition already active changes nothing. */
+	public void addCondition(Condition condition) {
+		conditions.add(condition);
+	}
+
+	/** Idempotent: removing a condition not active changes nothing. */
+	public void removeCondition(Condition condition) {
+		conditions.remove(condition);
+	}
+
+	/** The fields that the combat rules read and change, as one value. */
+	public VitalState vitalState() {
+		return new VitalState(currentHp, temporaryHp, deathSaveSuccesses, deathSaveFailures, dead);
+	}
+
+	/**
+	 * Copies the state back. Hibernate compares each field with the value loaded: fields set to
+	 * the same value are not dirty, so an action that changes nothing does not increment the version.
+	 */
+	public void applyVitalState(VitalState state) {
+		currentHp = state.currentHp();
+		temporaryHp = state.temporaryHp();
+		deathSaveSuccesses = state.deathSaveSuccesses();
+		deathSaveFailures = state.deathSaveFailures();
+		dead = state.dead();
+	}
+
 	public List<AttackEntity> getAttacks() {
 		return Collections.unmodifiableList(attacks);
 	}

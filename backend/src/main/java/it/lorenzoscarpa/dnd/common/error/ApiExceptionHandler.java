@@ -10,12 +10,14 @@ import it.lorenzoscarpa.dnd.campaign.JoinNotAllowedException;
 import it.lorenzoscarpa.dnd.character.CharacterNotFoundException;
 import it.lorenzoscarpa.dnd.character.CharacterVersionConflictException;
 import it.lorenzoscarpa.dnd.character.InvalidCharacterException;
+import it.lorenzoscarpa.dnd.character.RuleViolationException;
 import it.lorenzoscarpa.dnd.user.UserNotFoundException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
@@ -74,6 +77,21 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			errors = List.of(new InvalidField(toFieldPath(jackson.getPath()), message));
 		}
 		return handleExceptionInternal(ex, validationProblem("Malformed request body", errors), headers, status,
+				request);
+	}
+
+	/**
+	 * Path parameter that cannot be converted: an id that is not a UUID, a condition that is not in
+	 * the enum. The contract wants the field list here too, as for the body.
+	 */
+	@Override
+	protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException ex, HttpHeaders headers,
+			HttpStatusCode status, WebRequest request) {
+		String field = ex instanceof MethodArgumentTypeMismatchException mismatch
+				? mismatch.getName()
+				: ex.getPropertyName();
+		List<InvalidField> errors = field == null ? List.of() : List.of(new InvalidField(field, "Invalid value"));
+		return handleExceptionInternal(ex, validationProblem("Invalid request parameter", errors), headers, status,
 				request);
 	}
 
@@ -153,6 +171,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	/** Well-formed request that breaks a domain rule (the character is not yours, you are the DM). */
 	@ExceptionHandler(JoinNotAllowedException.class)
 	ResponseEntity<ProblemDetail> handleJoinNotAllowed(JoinNotAllowedException ex) {
+		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage()));
+	}
+
+	/** The state of the character does not allow the combat action (e.g. healing a dead character). */
+	@ExceptionHandler(RuleViolationException.class)
+	ResponseEntity<ProblemDetail> handleRuleViolation(RuleViolationException ex) {
 		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage()));
 	}
 

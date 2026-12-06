@@ -1,0 +1,240 @@
+package it.lorenzoscarpa.dnd.character;
+
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
+import it.lorenzoscarpa.dnd.api.model.DamageResult;
+import it.lorenzoscarpa.dnd.common.error.InvalidField;
+import it.lorenzoscarpa.dnd.common.security.CurrentUser;
+import it.lorenzoscarpa.dnd.common.security.SecurityTestConfig;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+/**
+ * Web layer of the combat actions: routes, request validation and error responses. CombatService
+ * is mocked; the rules are tested in CombatRulesTest and CombatServiceTest.
+ */
+@WebMvcTest(CombatController.class)
+@Import({ SecurityTestConfig.class, CurrentUser.class })
+class CombatControllerTest {
+
+	private static final UUID USER = UUID.randomUUID();
+	private static final UUID CHARACTER = UUID.randomUUID();
+	private static final CharacterSheet SHEET = new CharacterSheet().id(CHARACTER).version(3);
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@MockitoBean
+	private CombatService combatService;
+
+	@MockitoBean // required by the AuthenticationManager bean in SecurityConfig
+	private UserDetailsService userDetailsService;
+
+	// ---------- success: values from the request, user id from the token ----------
+
+	@Test
+	void damageReturnsTheResult() throws Exception {
+		given(combatService.takeDamage(eq(CHARACTER), argThat(request -> request.getAmount() == 9
+				&& request.getDamageType() == it.lorenzoscarpa.dnd.api.model.DamageType.FIRE
+				&& Boolean.TRUE.equals(request.getCritical())), eq(USER)))
+				.willReturn(new DamageResult(SHEET, 4, 1, 3, null, false));
+
+		perform(json(post("/characters/{id}/damage", CHARACTER),
+				"{ \"amount\": 9, \"damageType\": \"FIRE\", \"critical\": true }"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.character.version").value(3))
+				.andExpect(jsonPath("$.damageAfterDefenses").value(4))
+				.andExpect(jsonPath("$.temporaryHpLost").value(1))
+				.andExpect(jsonPath("$.hpLost").value(3))
+				.andExpect(jsonPath("$.concentrationCheckDc").value(nullValue()))
+				.andExpect(jsonPath("$.relentlessEnduranceUsed").value(false));
+	}
+
+	static Stream<Arguments> sheetActions() {
+		return Stream.of(
+				Arguments.of(json(post("/characters/{id}/healing", CHARACTER), "{ \"amount\": 5 }"), "heal"),
+				Arguments.of(json(put("/characters/{id}/temporary-hp", CHARACTER), "{ \"amount\": 0 }"), "tempHp"),
+				Arguments.of(json(post("/characters/{id}/death-saves", CHARACTER), "{ \"roll\": 20 }"), "deathSave"),
+				Arguments.of(post("/characters/{id}/stabilize", CHARACTER), "stabilize"),
+				Arguments.of(post("/characters/{id}/revive", CHARACTER), "revive"),
+				Arguments.of(json(put("/characters/{id}/exhaustion", CHARACTER), "{ \"level\": 6 }"), "exhaustion"),
+				Arguments.of(put("/characters/{id}/conditions/{c}", CHARACTER, "PRONE"), "addCondition"),
+				Arguments.of(delete("/characters/{id}/conditions/{c}", CHARACTER, "PRONE"), "removeCondition"),
+				Arguments.of(delete("/characters/{id}/concentration", CHARACTER), "endConcentration"));
+	}
+
+	@ParameterizedTest(name = "{1}")
+	@MethodSource("sheetActions")
+	void sheetActionsReturnTheUpdatedSheet(MockHttpServletRequestBuilder request, String action) throws Exception {
+		given(combatService.heal(CHARACTER, 5, USER)).willReturn(SHEET);
+		given(combatService.setTemporaryHp(CHARACTER, 0, USER)).willReturn(SHEET);
+		given(combatService.rollDeathSave(CHARACTER, 20, USER)).willReturn(SHEET);
+		given(combatService.stabilize(CHARACTER, USER)).willReturn(SHEET);
+		given(combatService.revive(CHARACTER, USER)).willReturn(SHEET);
+		given(combatService.setExhaustion(CHARACTER, 6, USER)).willReturn(SHEET);
+		given(combatService.addCondition(CHARACTER, Condition.PRONE, USER)).willReturn(SHEET);
+		given(combatService.removeCondition(CHARACTER, Condition.PRONE, USER)).willReturn(SHEET);
+		given(combatService.endConcentration(CHARACTER, USER)).willReturn(SHEET);
+
+		// Only the stub with the exact arguments returns the sheet: a wrong value gives an empty body.
+		perform(request)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(CHARACTER.toString()))
+				.andExpect(jsonPath("$.version").value(3));
+	}
+
+	// ---------- 400 ----------
+
+	static Stream<Arguments> invalidBodies() {
+		return Stream.of(
+				Arguments.of("/damage", "{ \"amount\": 0, \"damageType\": \"FIRE\" }", "amount"),
+				Arguments.of("/damage", "{ \"amount\": 10000, \"damageType\": \"FIRE\" }", "amount"),
+				Arguments.of("/damage", "{ \"amount\": 5 }", "damageType"),
+				Arguments.of("/damage", "{ \"amount\": 5, \"damageType\": \"HOLY\" }", "damageType"),
+				Arguments.of("/damage", "{ \"amount\": 5, \"damageType\": \"FIRE\", \"source\": \"x\" }", "source"),
+				Arguments.of("/healing", "{ \"amount\": 0 }", "amount"),
+				Arguments.of("/healing", "{ }", "amount"),
+				Arguments.of("/temporary-hp", "{ \"amount\": -1 }", "amount"),
+				Arguments.of("/death-saves", "{ \"roll\": 0 }", "roll"),
+				Arguments.of("/death-saves", "{ \"roll\": 21 }", "roll"),
+				Arguments.of("/exhaustion", "{ \"level\": 7 }", "level"));
+	}
+
+	@ParameterizedTest(name = "{0} {1}")
+	@MethodSource("invalidBodies")
+	void invalidBodyReturns400OnTheField(String path, String body, String field) throws Exception {
+		MockHttpServletRequestBuilder request = path.equals("/temporary-hp") || path.equals("/exhaustion")
+				? put("/characters/{id}" + path, CHARACTER)
+				: post("/characters/{id}" + path, CHARACTER);
+
+		expectProblem(perform(json(request, body)), 400)
+				.andExpect(jsonPath("$.errors[*].field").value(contains(field)));
+		verifyNoInteractions(combatService);
+	}
+
+	@Test
+	void unknownConditionReturns400OnThePathParameter() throws Exception {
+		expectProblem(perform(put("/characters/{id}/conditions/{c}", CHARACTER, "SLEEPY")), 400)
+				.andExpect(jsonPath("$.errors[*].field").value(contains("condition")));
+		verifyNoInteractions(combatService);
+	}
+
+	@Test
+	void relentlessEnduranceNotAvailableReturns400() throws Exception {
+		given(combatService.takeDamage(any(), any(), any())).willThrow(new InvalidCharacterException(List.of(
+				new InvalidField("useRelentlessEndurance", "not available"))));
+
+		expectProblem(perform(json(post("/characters/{id}/damage", CHARACTER),
+				"{ \"amount\": 5, \"damageType\": \"FIRE\", \"useRelentlessEndurance\": true }")), 400)
+				.andExpect(jsonPath("$.errors[0].field").value("useRelentlessEndurance"));
+	}
+
+	// ---------- 401 ----------
+
+	static Stream<MockHttpServletRequestBuilder> allEndpoints() {
+		return Stream.concat(sheetActions().map(arguments -> (MockHttpServletRequestBuilder) arguments.get()[0]),
+				Stream.of(json(post("/characters/{id}/damage", CHARACTER), "{ \"amount\": 5, \"damageType\": \"FIRE\" }")));
+	}
+
+	@ParameterizedTest
+	@MethodSource("allEndpoints")
+	void everyEndpointRequiresAToken(MockHttpServletRequestBuilder request) throws Exception {
+		expectProblem(mockMvc.perform(request), 401);
+
+		verifyNoInteractions(combatService);
+	}
+
+	// ---------- 403 / 404 / 422 ----------
+
+	@Test
+	void unreadableCharacterReturns404() throws Exception {
+		given(combatService.heal(any(), any(Integer.class), any())).willThrow(new CharacterNotFoundException());
+
+		expectProblem(perform(json(post("/characters/{id}/healing", CHARACTER), "{ \"amount\": 5 }")), 404)
+				.andExpect(jsonPath("$.detail").value("Character not found"));
+	}
+
+	@Test
+	void someoneElsesCharacterReturns403() throws Exception {
+		given(combatService.stabilize(any(), any())).willThrow(new AccessDeniedException("internal detail"));
+
+		expectProblem(perform(post("/characters/{id}/stabilize", CHARACTER)), 403)
+				.andExpect(jsonPath("$.detail").value("You are not allowed to perform this action"));
+	}
+
+	@Test
+	void ruleViolationReturns422WithTheReason() throws Exception {
+		given(combatService.heal(any(), any(Integer.class), any()))
+				.willThrow(new RuleViolationException("A dead character cannot be healed"));
+
+		expectProblem(perform(json(post("/characters/{id}/healing", CHARACTER), "{ \"amount\": 5 }")), 422)
+				.andExpect(jsonPath("$.detail").value("A dead character cannot be healed"));
+	}
+
+	// ---------- later steps ----------
+
+	static Stream<MockHttpServletRequestBuilder> notImplementedYet() {
+		return Stream.of(
+				json(post("/characters/{id}/spell-casts", CHARACTER),
+						"{ \"spell\": \"fire-bolt\", \"method\": \"CANTRIP\" }"),
+				json(put("/characters/{id}/custom-features/{f}/uses-spent", CHARACTER, UUID.randomUUID()),
+						"{ \"usesSpent\": 1 }"),
+				json(post("/characters/{id}/short-rest", CHARACTER), "{ \"hitDiceRolls\": [] }"),
+				post("/characters/{id}/long-rest", CHARACTER));
+	}
+
+	@ParameterizedTest
+	@MethodSource("notImplementedYet")
+	void actionsOfLaterStepsReturn501(MockHttpServletRequestBuilder request) throws Exception {
+		expectProblem(perform(request), 501);
+
+		verifyNoInteractions(combatService);
+	}
+
+	// ---------- helpers ----------
+
+	/** Sends the request as USER. */
+	private ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
+		return mockMvc.perform(request.with(jwt().jwt(token -> token.subject(USER.toString()))));
+	}
+
+	private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
+		return request.contentType(MediaType.APPLICATION_JSON).content(body);
+	}
+
+	private static ResultActions expectProblem(ResultActions result, int status) throws Exception {
+		return result
+				.andExpect(status().is(status))
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.status").value(status));
+	}
+}

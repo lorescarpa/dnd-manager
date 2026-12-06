@@ -275,6 +275,119 @@ GET {{baseUrl}}/characters/{{characterId}}
 Authorization: Bearer {{dmToken}}
 
 ######################################################################
+# Combattimento (giocatore): azioni su PF e stato, senza version
+######################################################################
+
+### Subisci danni (resistenze di razza, poi PF temporanei, poi PF; il nano dimezza il veleno)
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 9, "damageType": "POISON" }
+
+### Usa Tenacia implacabile → 400 (arriva con i privilegi automatizzati)
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 3, "damageType": "FIRE", "useRelentlessEndurance": true }
+
+### Imposta i PF temporanei (sostituiscono quelli attuali)
+PUT {{baseUrl}}/characters/{{characterId}}/temporary-hp
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 5 }
+
+### Cura (fino ai PF massimi effettivi)
+POST {{baseUrl}}/characters/{{characterId}}/healing
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 4 }
+
+### Stabilizza un personaggio cosciente → 422
+POST {{baseUrl}}/characters/{{characterId}}/stabilize
+Authorization: Bearer {{playerToken}}
+
+### Scendi a 0 PF (privo di sensi; danno massiccio se ne resta almeno quanto i PF massimi)
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 30, "damageType": "SLASHING" }
+
+### Tiro contro la morte (risultato naturale del d20)
+POST {{baseUrl}}/characters/{{characterId}}/death-saves
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "roll": 12 }
+
+### Danno critico a 0 PF: due fallimenti
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 1, "damageType": "PIERCING", "critical": true }
+
+### Stabilizza (es. prova di Medicina di un alleato); se è già morto → 422
+POST {{baseUrl}}/characters/{{characterId}}/stabilize
+Authorization: Bearer {{playerToken}}
+
+### Riporta in vita (solo se morto, altrimenti 422)
+POST {{baseUrl}}/characters/{{characterId}}/revive
+Authorization: Bearer {{playerToken}}
+
+### Cura a 0 PF: riprende coscienza e azzera i tiri contro la morte
+POST {{baseUrl}}/characters/{{characterId}}/healing
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 10 }
+
+### Indebolimento 4: PF massimi effettivi dimezzati, PF attuali riportati al nuovo massimo
+PUT {{baseUrl}}/characters/{{characterId}}/exhaustion
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "level": 4 }
+
+### Riporta l'indebolimento a 0
+PUT {{baseUrl}}/characters/{{characterId}}/exhaustion
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "level": 0 }
+
+### Attiva una condizione (idempotente; trattenuto azzera la velocità effettiva)
+PUT {{baseUrl}}/characters/{{characterId}}/conditions/RESTRAINED
+Authorization: Bearer {{playerToken}}
+
+### Disattiva la condizione
+DELETE {{baseUrl}}/characters/{{characterId}}/conditions/RESTRAINED
+Authorization: Bearer {{playerToken}}
+
+### Condizione sconosciuta → 400
+PUT {{baseUrl}}/characters/{{characterId}}/conditions/SLEEPY
+Authorization: Bearer {{playerToken}}
+
+### Termina la concentrazione (per ora nessuno è concentrato: non cambia nulla)
+DELETE {{baseUrl}}/characters/{{characterId}}/concentration
+Authorization: Bearer {{playerToken}}
+
+### Riposo lungo → 501 (passo successivo)
+POST {{baseUrl}}/characters/{{characterId}}/long-rest
+Authorization: Bearer {{playerToken}}
+
+### Il DM applica danni a un personaggio non in campagna → 404
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{dmToken}}
+Content-Type: application/json
+
+{ "amount": 1, "damageType": "FIRE" }
+
+######################################################################
 # Campagne
 ######################################################################
 
@@ -346,6 +459,13 @@ Authorization: Bearer {{dmToken}}
 ### Il DM prova a eliminare il personaggio → 403 (può leggerlo, non eliminarlo)
 DELETE {{baseUrl}}/characters/{{characterId}}
 Authorization: Bearer {{dmToken}}
+
+### Il DM prova ad applicare danni al personaggio in campagna → 403
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{dmToken}}
+Content-Type: application/json
+
+{ "amount": 1, "damageType": "FIRE" }
 
 ### Il giocatore prova a modificare la campagna → 403
 PUT {{baseUrl}}/campaigns/{{campaignId}}
