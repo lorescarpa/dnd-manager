@@ -41,7 +41,7 @@ Progetto personale per consolidare lo sviluppo backend; lo sviluppatore è esper
 
 - JUnit 5. Calcoli di dominio: test unitari puri. Controller: @WebMvcTest. Repository e integrazione: Testcontainers con PostgreSQL
 - Ogni riga della tabella dei permessi in domain.md deve avere un test
-- I test sulle formule li scrive lo sviluppatore: non modificarli per farli passare
+- Tutti i test li scrive Claude, compresi quelli sulle formule. Un test esistente non si modifica per farlo passare: se sembra sbagliato, segnalalo e chiedi
 
 ## Modo di lavorare
 
