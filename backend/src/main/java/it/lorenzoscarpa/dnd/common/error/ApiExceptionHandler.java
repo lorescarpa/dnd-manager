@@ -12,7 +12,10 @@ import it.lorenzoscarpa.dnd.character.CharacterVersionConflictException;
 import it.lorenzoscarpa.dnd.character.CustomFeatureNotFoundException;
 import it.lorenzoscarpa.dnd.character.InvalidCharacterException;
 import it.lorenzoscarpa.dnd.character.RuleViolationException;
+import it.lorenzoscarpa.dnd.srd.SrdNotFoundException;
 import it.lorenzoscarpa.dnd.user.UserNotFoundException;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
@@ -96,6 +99,21 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 				request);
 	}
 
+	/**
+	 * Constraints on path and query parameters (@Pattern on an SRD key, @Max on a level). The
+	 * generated interfaces have @Validated: Spring wraps the controller in a proxy that checks them
+	 * before the method runs and throws ConstraintViolationException. The property path is
+	 * "method.parameter": the last node is the parameter, named as in the URL.
+	 */
+	@ExceptionHandler(ConstraintViolationException.class)
+	ResponseEntity<ProblemDetail> handleConstraintViolation(ConstraintViolationException ex) {
+		List<InvalidField> errors = ex.getConstraintViolations().stream()
+				.map(violation -> new InvalidField(lastNode(violation.getPropertyPath()), violation.getMessage()))
+				.sorted(Comparator.comparing(InvalidField::field))
+				.toList();
+		return respond(validationProblem("Invalid request parameter", errors));
+	}
+
 	@ExceptionHandler(PasswordTooLongException.class)
 	ResponseEntity<ProblemDetail> handlePasswordTooLong(PasswordTooLongException ex) {
 		return respond(validationProblem("Request validation failed",
@@ -143,6 +161,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	 */
 	@ExceptionHandler({ CharacterNotFoundException.class, CustomFeatureNotFoundException.class })
 	ResponseEntity<ProblemDetail> handleCharacterNotFound(RuntimeException ex) {
+		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage()));
+	}
+
+	@ExceptionHandler(SrdNotFoundException.class)
+	ResponseEntity<ProblemDetail> handleSrdNotFound(SrdNotFoundException ex) {
 		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage()));
 	}
 
@@ -203,6 +226,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static ResponseEntity<ProblemDetail> respond(ProblemDetail problem) {
 		return ResponseEntity.status(problem.getStatus()).body(problem);
+	}
+
+	private static String lastNode(Path path) {
+		String name = "";
+		for (Path.Node node : path) {
+			name = node.getName();
+		}
+		return name;
 	}
 
 	/** Jackson path → "abilityScores.STR" or "inventory[0].name". */

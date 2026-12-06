@@ -430,6 +430,42 @@ Content-Type: application/json
 { "amount": 1, "damageType": "FIRE" }
 
 ######################################################################
+# Dati SRD (qualsiasi utente autenticato)
+######################################################################
+
+### Incantesimi del mago di 3° livello (ordinati per nome)
+GET {{baseUrl}}/srd/spells?characterClass=WIZARD&level=3
+Authorization: Bearer {{playerToken}}
+
+### Tutti i trucchetti
+GET {{baseUrl}}/srd/spells?level=0
+Authorization: Bearer {{playerToken}}
+
+### Livello fuori dai limiti → 400 su level
+GET {{baseUrl}}/srd/spells?level=10
+Authorization: Bearer {{playerToken}}
+
+### Dettaglio di un incantesimo
+GET {{baseUrl}}/srd/spells/fireball
+Authorization: Bearer {{playerToken}}
+
+### Incantesimo inesistente → 404
+GET {{baseUrl}}/srd/spells/wish-upon-a-star
+Authorization: Bearer {{playerToken}}
+
+### Armi SRD (per precompilare gli attacchi)
+GET {{baseUrl}}/srd/weapons
+Authorization: Bearer {{playerToken}}
+
+### Privilegi del warlock, con le suppliche ammesse per livello
+GET {{baseUrl}}/srd/features?characterClass=WARLOCK
+Authorization: Bearer {{playerToken}}
+
+### Privilegi senza classe → 400
+GET {{baseUrl}}/srd/features
+Authorization: Bearer {{playerToken}}
+
+######################################################################
 # Campagne
 ######################################################################
 
