@@ -36,8 +36,8 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   `api.yaml`; la conversione avviene nel mapper. `SkillKey` contiene la caratteristica associata.
 - **Ordine dell'inventario**: in risposta gli oggetti sono ordinati per `name`. Non si salva una
   posizione, quindi l'ordine inviato nella PUT non viene conservato.
-- **Lettura per DM e party**: finché l'entità Campagna non esiste, il controllo usa una query
-  nativa sulla tabella `campaigns`; da sostituire con JPQL nel passo delle campagne.
+- **Lettura per DM e party**: inizialmente una query nativa sulla tabella `campaigns`, perché
+  l'entità Campagna non esisteva; riscritta in JPQL con le campagne (2026-12-06).
 
 ## Personaggio: service e API (2026-12-01)
 
@@ -56,3 +56,28 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   parità di nome, per `id`), competenze nell'ordine degli enum. Lo applica il mapper, così POST,
   PUT e GET restituiscono lo stesso ordine.
 - **Creazione con il token di un utente eliminato**: `401`, come per `/users/me`.
+
+## Campagne (2026-12-06)
+
+- **Codice d'invito**: generato con `SecureRandom`, 8 caratteri tra maiuscole e cifre. Al join il
+  codice inviato viene convertito in maiuscolo, quindi maiuscole e minuscole sono equivalenti. Se
+  il codice generato esiste già se ne genera un altro (al massimo 10 tentativi).
+- **Join e rimozione non cambiano la `version` del personaggio**: `campaignId` non fa parte dei
+  campi sostituiti dalla PUT, quindi un giocatore che sta modificando la scheda non riceve un `409`
+  perché il DM l'ha rimosso. `updatedAt` invece cambia.
+- **Join simultanei**: l'`UPDATE` collega il personaggio solo se è ancora senza campagna, in modo
+  atomico; se un'altra richiesta l'ha già collegato, `409`. Due personaggi dello stesso utente
+  nella stessa campagna sono bloccati dal vincolo unico del database, anche qui con `409`.
+- **Ordine dei controlli nel join**: `404` codice inesistente, poi `422` (personaggio non
+  dell'utente o inesistente, utente DM), poi `409`. Un personaggio inesistente e uno di un altro
+  utente danno la stessa risposta, così non si scopre quali id esistono.
+- **Rimozione di un personaggio**: `404` se l'utente non può leggere la campagna o se il
+  personaggio non è collegato a quella campagna; `403` se un partecipante prova a rimuovere il
+  personaggio di un altro.
+- **`inviteCode` per i non DM**: omesso dal JSON, non `null`. Lo fa una configurazione di Jackson
+  (mix-in) limitata a quel campo, perché altri campi `null` (`description`, `campaignId`) sono
+  obbligatori nel contratto e vanno scritti.
+- **Ordinamento**: campagne per `title`, partecipanti per `displayName`, a parità per `id`.
+- **Limite noto**: il controllo "codice libero" e l'inserimento non sono atomici. Se due creazioni
+  simultanee estraessero lo stesso codice, la seconda fallirebbe con `500`; con 36⁸ codici la
+  probabilità è trascurabile.
