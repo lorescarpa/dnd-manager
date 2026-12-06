@@ -133,3 +133,23 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Fasi**: documentazione; nucleo del combattimento (stato salvato, attacchi, danni, cure, tiri
   contro la morte, riposi); dati SRD, incantesimi e slot; privilegi automatizzati, preceduti
   dall'elenco dettagliato in `domain.md`; frontend.
+
+## Dati SRD (2026-12-06)
+
+- **Commit del dataset**: `7a36b5c14508eec72b9acfc804a485fed403cff6` di `5e-bits/5e-srd-api`
+  (12/11/2026), cartella `packages/5e-database/src/2014/en`.
+- **Script di importazione**: Python con la sola libreria standard, in `tools/srd-import/`. Scarica
+  i JSON al commit fissato e genera la migrazione Flyway; i JSON non entrano nel repository. L'output
+  è ordinato, quindi rilanciare lo script produce lo stesso file. Un aggiornamento del dataset è una
+  nuova migrazione generata da un nuovo commit.
+- **Armi senza dadi di danno**: cerbottana (danno fisso 1) e rete (nessun danno) non entrano nel
+  catalogo, perché un attacco richiede almeno un dado. Si possono annotare nell'inventario.
+- **Proprietà `monk` del dataset**: non è una proprietà delle armi SRD ma indica le armi da monaco;
+  viene ignorata. Servirà ad Arti marziali nella fase dei privilegi.
+- **Incantesimi con più tipi di danno** (Flame Strike, Ice Storm, Meteor Swarm): `SpellEffect.damage`
+  è un elenco, una voce per tipo di danno.
+- **Libro degli incantesimi del mago**: nessun limite al numero di incantesimi salvati, perché il
+  mago può copiare quelli trovati durante il gioco; si controlla solo il limite dei preparati.
+- **Arcano mistico e recupero di slot nel riposo breve** (Recupero arcano, Recupero naturale): sono
+  utilizzabili una volta per riposo lungo e richiedono le risorse usate, che arrivano con la fase dei
+  privilegi. Fino ad allora vengono rifiutati.

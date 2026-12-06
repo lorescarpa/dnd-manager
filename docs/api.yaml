@@ -2417,19 +2417,29 @@ components:
         saveDc:
           type: [integer, "null"]
         damage:
+          type: array
+          description: |
+            Una voce per tipo di danno, nell'ordine dei dati SRD (es. Flame Strike: fuoco e
+            radioso). Vuoto se l'incantesimo non fa danni.
+          items:
+            $ref: "#/components/schemas/SpellDamage"
+        healing:
           oneOf:
             - $ref: "#/components/schemas/DiceRoll"
             - type: "null"
+      required: [castLevel, attack, attackBonus, saveAbility, saveDc, damage, healing]
+
+    SpellDamage:
+      type: object
+      properties:
+        roll:
+          $ref: "#/components/schemas/DiceRoll"
         damageType:
           oneOf:
             - $ref: "#/components/schemas/DamageType"
             - type: "null"
           description: Null se il tipo lo sceglie chi lancia.
-        healing:
-          oneOf:
-            - $ref: "#/components/schemas/DiceRoll"
-            - type: "null"
-      required: [castLevel, attack, attackBonus, saveAbility, saveDc, damage, damageType, healing]
+      required: [roll, damageType]
 
     SpellCastResult:
       type: object
@@ -2531,7 +2541,9 @@ components:
 
     Weapon:
       type: object
-      description: Arma SRD; i campi coincidono con quelli di `AttackRequest` per precompilarlo.
+      description: |
+        Arma SRD; i campi coincidono con quelli di `AttackRequest` per precompilarlo. Mancano le
+        armi senza dadi di danno (cerbottana, rete), che un attacco non può rappresentare.
       properties:
         key:
           type: string
