@@ -146,8 +146,9 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   nuova migrazione generata da un nuovo commit.
 - **Armi senza dadi di danno**: cerbottana (danno fisso 1) e rete (nessun danno) non entrano nel
   catalogo, perché un attacco richiede almeno un dado. Si possono annotare nell'inventario.
-- **Proprietà `monk` del dataset**: non è una proprietà delle armi SRD ma indica le armi da monaco;
-  viene ignorata. Servirà ad Arti marziali nella fase dei privilegi.
+- **Proprietà `monk` del dataset**: non è una proprietà delle armi SRD ma indica le armi da monaco.
+  Resta fuori da `srd_weapon_properties` (V4) ed entra come colonna `monk` di `srd_weapons` con i
+  dati dei privilegi (V8), per Arti marziali.
 - **Incantesimi con più tipi di danno** (Flame Strike, Ice Storm, Meteor Swarm): `SpellEffect.damage`
   è un elenco, una voce per tipo di danno.
 - **Incantesimi del dominio della Vita**: il dataset non contiene Guardian of Faith tra quelli di 7°
@@ -177,8 +178,11 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   PASSIVO, RISORSA, USO, EFFETTO e DESCRITTIVO.
 - **Valori per livello** (usi di Ira, bonus ai danni dell'Ira, punti stregoneria, punti ki, dadi di
   Attacco furtivo…): vengono dal campo `class_specific` delle tabelle di classe del dataset, importato
-  con una nuova migrazione generata dallo script, come il resto dei dati SRD. Niente costanti nel
-  codice.
+  con una nuova migrazione generata dallo script, come il resto dei dati SRD. Le regole che il
+  dataset riporta solo nel testo delle descrizioni (formule come 5 × livello di Imposizione delle
+  mani, valori fissi come i 2 usi di Forma selvatica, i dadi di Colpo divino, i costi della
+  metamagia) sono costanti con nome nella classe di dominio pura, con il riferimento al privilegio
+  SRD e i loro test unitari: importarle vorrebbe dire interpretare il testo.
 - **Ira con armatura pesante**: come nell'SRD, si attiva e consuma l'uso, ma non dà benefici.
 - **Punti stregoneria oltre il massimo**: convertire uno slot è sempre ammesso; i punti in eccesso
   si perdono, senza errore.
@@ -195,6 +199,13 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   l'Ira finisce, anche con il riposo lungo (prima della riduzione del riposo).
 - **Dati di classe da importare**: oltre a `class_specific`, la proprietà `monk` delle armi, finora
   ignorata, che serve ad Arti marziali.
+- **Formato dei dati dei privilegi**: schema scritto a mano in V7 e dati generati in V8, come V3 e
+  V4. I valori per livello sono in una tabella "lunga" (`srd_class_level_values`: classe,
+  sottoclasse, chiave, livello, valore), una riga per ogni livello in cui il valore cambia, perché
+  ogni classe ha chiavi diverse. Il 9999 con cui il dataset indica "senza limite" diventa NULL. I
+  gradi di sfida di Distruggere non morti e Forma selvatica (frazioni) e i movimenti della Forma
+  selvatica restano fuori, perché i privilegi sono descrittivi. Le varianti della discendenza
+  draconica non sono tratti: i loro dati sono in `srd_draconic_ancestries`.
 - **Incantesimi oltre i limiti**: il trucchetto in più del Circolo della Terra, i 3 trucchetti del
   Patto del tomo, i rituali di Book of Ancient Secrets e gli incantesimi di Arcano mistico si
   aggiungono ai limiti di classe; la regola "Incantesimi del personaggio" li elenca.
@@ -214,8 +225,10 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   tipo; è l'unica eccezione alla fine degli effetti attivi nel riposo lungo.
 - **Trucchetto dell'alto elfo**: scelto in `featureChoices`, non in `spells`, così resta fuori dai
   limiti di classe.
-- **Tenacia implacabile**: resta il flag `relentlessEnduranceUsed` già nell'API, senza convertirlo
-  in una risorsa.
+- **Tenacia implacabile**: l'uso si salva come risorsa `RELENTLESS_ENDURANCE` (1, LONG_REST),
+  mostrata in `resources` come le altre; `relentlessEnduranceUsed` resta nella risposta ai danni. Il
+  contratto non cambia, perché le chiavi di `CatalogKey` sono aperte. (Prima si era deciso di
+  tenere solo il flag, ma la scheda non salvava se il privilegio era già stato usato.)
 - **Tratti di razza da importare**: tratti per razza e sottorazza e le opzioni del trucchetto
   dell'alto elfo, nella stessa migrazione di `class_specific`.
 - **Tabella delle razze**: unica, con la colonna Razza in più; Liv. è il livello del personaggio.
