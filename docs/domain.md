@@ -58,7 +58,7 @@ Regole:
 | skillExpertise           | set SkillKey             | sottoinsieme di skillProficiencies, vedi regole  | maestria: raddoppia il bonus di competenza                                      |
 | featureChoices           | set (privilegio, opzione) | opzioni ammesse dal catalogo, vedi regole       | scelte fatte salendo di livello (stile di combattimento, suppliche, metamagia…) |
 | armorClass               | int                      | 1–30                                             | inserita dall'utente (niente calcolo dall'armatura)                             |
-| armorWorn                | enum ArmorCategory       | NONE, LIGHT, MEDIUM, HEAVY; default NONE         | serve solo alle condizioni dei privilegi (es. Difesa senza armatura)            |
+| armorWorn                | enum ArmorCategory       | NONE, LIGHT, MEDIUM, HEAVY; default NONE         | serve solo alle condizioni dei privilegi (es. Movimento veloce)                 |
 | shieldEquipped           | boolean                  | default false                                    | come armorWorn                                                                  |
 | speed                    | int                      | 0–120                                            | in ft, velocità base; default dalla razza in creazione (SRD: 25 nano/gnomo/halfling, 30 altre) |
 | maxHp                    | int                      | ≥ 1                                              | [D] salvato, non calcolato (i giocatori tirano i dadi)                          |
@@ -356,13 +356,13 @@ una tabella comune.
 | ---------- | --------------------------------------------------------------------------------------------- |
 | Privilegio | chiave SRD (`srd_features`); per le razze il nome del tratto                                  |
 | Liv.       | livello di classe da cui il personaggio lo ha                                                 |
-| Tipo       | PASSIVO: cambia i calcoli senza azioni (es. Difesa senza armatura) · RISORSA: definisce una risorsa usata da altri privilegi · USO: applica subito il suo effetto (es. Recuperare energie) · EFFETTO: si attiva, dura più turni e cambia i calcoli finché è attivo, salvato in `activeEffects` (es. Ira) · DESCRITTIVO: solo mostrato con la descrizione SRD |
+| Tipo       | PASSIVO: cambia i calcoli senza azioni (es. Movimento veloce) · RISORSA: definisce una risorsa usata da altri privilegi · USO: applica subito il suo effetto (es. Recuperare energie) · EFFETTO: si attiva, dura più turni e cambia i calcoli finché è attivo, salvato in `activeEffects` (es. Ira) · DESCRITTIVO: solo mostrato con la descrizione SRD |
 | Costo      | `ActionCost`: ACTION, BONUS_ACTION, REACTION, FREE, PASSIVE                                   |
 | Risorsa    | chiave (`CatalogKey`) e massimo per livello; — se senza limite                                |
 | Recupero   | SHORT_REST (vale anche il riposo lungo), LONG_REST, —                                         |
 
-Sotto ogni tabella, i privilegi USO ed EFFETTO hanno le loro regole: dati richiesti, casi rifiutati
-(`422`), cosa cambia nello stato salvato, quando terminano.
+Sotto ogni tabella ci sono le regole dei privilegi PASSIVO, USO ed EFFETTO: cosa calcolano, dati
+richiesti, casi rifiutati (`422`), cosa cambia nello stato salvato, quando terminano.
 
 Regole comuni:
 
@@ -374,13 +374,39 @@ Regole comuni:
   una risorsa e un effetto possono avere la stessa chiave (es. `RAGE`).
 - Una risorsa senza limite a un certo livello (es. Ira al 20°) non compare in `resources` e non si
   consuma.
-- I valori per livello (usi, bonus, punti) vengono dalle tabelle di classe dei dati SRD.
+- I valori per livello (usi, bonus, punti, dadi) vengono dalle tabelle di classe dei dati SRD.
+- L'utente può impostare a mano gli usi spesi di una risorsa, come per i privilegi personalizzati:
+  serve a correggere errori e per i casi non automatizzati (es. Sé perfetto del monaco).
+- Vantaggi, svantaggi e azioni che valgono solo per il turno (es. Attacco irruento) restano
+  DESCRITTIVI: li suggerisce il frontend, perché lo stato del turno non è salvato. Lo stesso vale
+  per i dadi extra una volta per turno (es. Attacco furtivo), che il client aggiunge al tiro.
+- La CA è inserita dall'utente: i privilegi che la cambiano (es. Difesa senza armatura, stile
+  Defense) sono DESCRITTIVI.
+- Non compaiono nelle tabelle perché già gestiti dalla scheda: aumenti dei punteggi di
+  caratteristica (punteggi inseriti dall'utente), scelta della sottoclasse e segnaposto "… feature"
+  (`subclass`), incantesimi e incantesimi del giuramento (`spells`), Maestria (`skillExpertise`),
+  scelte di stili di combattimento, nemici prescelti ed esploratore naturale (`featureChoices`).
 
 #### Barbaro
 
-| Privilegio | Liv. | Tipo    | Costo        | Risorsa                                                           | Recupero  |
-| ---------- | ---- | ------- | ------------ | ----------------------------------------------------------------- | --------- |
-| rage       | 1    | EFFETTO | BONUS_ACTION | RAGE: 2 (liv. 1), 3 (3), 4 (6), 5 (12), 6 (17), senza limite (20) | LONG_REST |
+| Privilegio                              | Liv.      | Tipo        | Costo        | Risorsa                                                           | Recupero   |
+| --------------------------------------- | --------- | ----------- | ------------ | ----------------------------------------------------------------- | ---------- |
+| rage                                    | 1         | EFFETTO     | BONUS_ACTION | RAGE: 2 (liv. 1), 3 (3), 4 (6), 5 (12), 6 (17), senza limite (20) | LONG_REST  |
+| barbarian-unarmored-defense             | 1         | DESCRITTIVO | PASSIVE      | —                                                                 | —          |
+| reckless-attack                         | 2         | DESCRITTIVO | FREE         | —                                                                 | —          |
+| danger-sense                            | 2         | DESCRITTIVO | PASSIVE      | —                                                                 | —          |
+| frenzy                                  | 3         | EFFETTO     | con l'Ira    | —                                                                 | —          |
+| barbarian-extra-attack                  | 5         | PASSIVO     | PASSIVE      | —                                                                 | —          |
+| fast-movement                           | 5         | PASSIVO     | PASSIVE      | —                                                                 | —          |
+| mindless-rage                           | 6         | DESCRITTIVO | PASSIVE      | —                                                                 | —          |
+| feral-instinct                          | 7         | DESCRITTIVO | PASSIVE      | —                                                                 | —          |
+| brutal-critical-1-die, -2-dice, -3-dice | 9, 13, 17 | PASSIVO     | PASSIVE      | —                                                                 | —          |
+| intimidating-presence                   | 10        | DESCRITTIVO | ACTION       | —                                                                 | —          |
+| relentless-rage                         | 11        | USO         | con i danni  | RELENTLESS_RAGE: contatore degli usi                              | SHORT_REST |
+| retaliation                             | 14        | DESCRITTIVO | REACTION     | —                                                                 | —          |
+| persistent-rage                         | 15        | DESCRITTIVO | PASSIVE      | —                                                                 | —          |
+| indomitable-might                       | 18        | DESCRITTIVO | PASSIVE      | —                                                                 | —          |
+| primal-champion                         | 20        | DESCRITTIVO | PASSIVE      | —                                                                 | —          |
 
 **Ira** (`rage`, effetto `RAGE`)
 
@@ -394,16 +420,207 @@ Regole comuni:
 - Termina a richiesta, a 0 PF, alla morte e con il riposo lungo. La fine per un turno senza
   attaccare né subire danni la decide l'utente, perché il turno non è salvato.
 
+**Frenesia** (`frenzy`, Berserker dal 3°, effetto `FRENZY`)
+
+- Si sceglie attivando l'Ira (dato `frenzy`); l'attacco in mischia come azione bonus compare tra le
+  opzioni finché dura.
+- Quando l'Ira finisce, indebolimento + 1 con le sue regole (a 6 il personaggio muore). Se l'Ira
+  finisce con il riposo lungo, il + 1 si applica prima della riduzione di 1 del riposo.
+
+**Altri privilegi**
+
+- Attacco extra: 2 attacchi per azione Attacco.
+- Movimento veloce: velocità + 10 ft se `armorWorn` ≠ HEAVY.
+- Critico brutale: 1, 2 o 3 dadi dell'arma in più nei critici degli attacchi in mischia.
+- Ira implacabile: se scende a 0 PF con l'Ira attiva senza morire sul colpo, il frontend chiede un
+  TS su COS con CD 10 + 5 × usi dall'ultimo riposo (CD mostrata nella scheda). Il risultato arriva
+  con i danni (`relentlessRageSave`, come `useRelentlessEndurance`): se è almeno pari alla CD il
+  barbaro resta a 1 PF. Il contatore aumenta comunque e si azzera con il riposo breve o lungo.
+- Campione primordiale: come per gli aumenti di caratteristica, l'utente aggiorna i punteggi (fino
+  a 24).
+
 #### Guerriero
 
-| Privilegio  | Liv. | Tipo | Costo        | Risorsa        | Recupero   |
-| ----------- | ---- | ---- | ------------ | -------------- | ---------- |
-| second-wind | 1    | USO  | BONUS_ACTION | SECOND_WIND: 1 | SHORT_REST |
+| Privilegio                                   | Liv.      | Tipo        | Costo        | Risorsa                            | Recupero   |
+| -------------------------------------------- | --------- | ----------- | ------------ | ---------------------------------- | ---------- |
+| second-wind                                  | 1         | USO         | BONUS_ACTION | SECOND_WIND: 1                     | SHORT_REST |
+| fighter-fighting-style-archery               | 1         | PASSIVO     | PASSIVE      | —                                  | —          |
+| fighter-fighting-style-defense               | 1         | DESCRITTIVO | PASSIVE      | —                                  | —          |
+| fighter-fighting-style-dueling               | 1         | PASSIVO     | PASSIVE      | —                                  | —          |
+| fighter-fighting-style-great-weapon-fighting | 1         | DESCRITTIVO | PASSIVE      | —                                  | —          |
+| fighter-fighting-style-protection            | 1         | DESCRITTIVO | REACTION     | —                                  | —          |
+| fighter-fighting-style-two-weapon-fighting   | 1         | PASSIVO     | PASSIVE      | —                                  | —          |
+| action-surge-1-use, -2-uses                  | 2, 17     | USO         | FREE         | ACTION_SURGE: 1 (2), 2 (17)        | SHORT_REST |
+| improved-critical, superior-critical         | 3, 15     | PASSIVO     | PASSIVE      | —                                  | —          |
+| extra-attack-1, -2, -3                       | 5, 11, 20 | PASSIVO     | PASSIVE      | —                                  | —          |
+| remarkable-athlete                           | 7         | PASSIVO     | PASSIVE      | —                                  | —          |
+| indomitable-1-use, -2-uses, -3-uses          | 9, 13, 17 | USO         | FREE         | INDOMITABLE: 1 (9), 2 (13), 3 (17) | LONG_REST  |
+| survivor                                     | 18        | DESCRITTIVO | PASSIVE      | —                                  | —          |
 
 **Recuperare energie** (`second-wind`)
 
 - Dato richiesto: il risultato del d10, tra 1 e 10 (`400` fuori dai limiti).
 - Cura il risultato più il livello, con le regole delle cure (fino ai PF massimi effettivi).
+
+**Stili di combattimento** (valgono anche per le opzioni equivalenti di ranger e paladino)
+
+- Archery: + 2 per colpire negli attacchi RANGED.
+- Dueling: + 2 ai danni negli attacchi in mischia senza TWO_HANDED, non nel danno versatile. Che
+  l'altra mano sia libera lo controlla l'utente.
+- Two-Weapon Fighting: l'attacco con la seconda arma (LIGHT, in mischia) somma il modificatore ai
+  danni.
+- Great Weapon Fighting: il frontend può applicarlo al tiro dei dadi.
+
+**Altri privilegi**
+
+- Azione impetuosa e Indomito consumano solo l'uso: l'azione in più e il ritiro del TS li gestisce
+  il frontend.
+- Critico migliorato e superiore: critico da 19 (3°) e da 18 (15°).
+- Attacco extra: 2 attacchi per azione Attacco (5°), 3 (11°), 4 (20°).
+- Atleta straordinario: vedi "Bonus di competenza di un'abilità".
+- Sopravvissuto: il frontend propone all'inizio del turno una cura di 5 + mod. COS se i PF sono tra
+  1 e la metà dei PF massimi effettivi.
+
+#### Ladro
+
+| Privilegio        | Liv. | Tipo        | Costo        | Risorsa           | Recupero   |
+| ----------------- | ---- | ----------- | ------------ | ----------------- | ---------- |
+| sneak-attack      | 1    | PASSIVO     | PASSIVE      | —                 | —          |
+| thieves-cant      | 1    | DESCRITTIVO | PASSIVE      | —                 | —          |
+| cunning-action    | 2    | DESCRITTIVO | BONUS_ACTION | —                 | —          |
+| fast-hands        | 3    | DESCRITTIVO | BONUS_ACTION | —                 | —          |
+| second-story-work | 3    | DESCRITTIVO | PASSIVE      | —                 | —          |
+| uncanny-dodge     | 5    | DESCRITTIVO | REACTION     | —                 | —          |
+| rogue-evasion     | 7    | DESCRITTIVO | PASSIVE      | —                 | —          |
+| supreme-sneak     | 9    | DESCRITTIVO | PASSIVE      | —                 | —          |
+| reliable-talent   | 11   | DESCRITTIVO | PASSIVE      | —                 | —          |
+| use-magic-device  | 13   | DESCRITTIVO | PASSIVE      | —                 | —          |
+| blindsense        | 14   | DESCRITTIVO | PASSIVE      | —                 | —          |
+| slippery-mind     | 15   | PASSIVO     | PASSIVE      | —                 | —          |
+| thiefs-reflexes   | 17   | DESCRITTIVO | PASSIVE      | —                 | —          |
+| elusive           | 18   | DESCRITTIVO | PASSIVE      | —                 | —          |
+| stroke-of-luck    | 20   | USO         | FREE         | STROKE_OF_LUCK: 1 | SHORT_REST |
+
+- Attacco furtivo: ⌈livello / 2⌉ d6, mostrati sugli attacchi con FINESSE o RANGED; il client li
+  aggiunge una volta per turno.
+- Mente sfuggente: competenza nei TS di SAG.
+- Elusione e Schivata prodigiosa: le applica il frontend alla quantità di danno (vedi "Danni e punti
+  ferita").
+- Colpo di fortuna consuma solo l'uso.
+
+#### Monaco
+
+| Privilegio                                         | Liv. | Tipo          | Costo         | Risorsa                   | Recupero   |
+| -------------------------------------------------- | ---- | ------------- | ------------- | ------------------------- | ---------- |
+| monk-unarmored-defense                             | 1    | DESCRITTIVO   | PASSIVE       | —                         | —          |
+| martial-arts                                       | 1    | PASSIVO       | PASSIVE       | —                         | —          |
+| ki                                                 | 2    | RISORSA       | PASSIVE       | KI: pari al livello       | SHORT_REST |
+| flurry-of-blows, patient-defense, step-of-the-wind | 2    | USO           | BONUS_ACTION  | 1 KI                      | —          |
+| unarmored-movement-1, -2                           | 2, 9 | PASSIVO       | PASSIVE       | —                         | —          |
+| deflect-missiles                                   | 3    | USO           | REACTION      | 1 KI, solo per rilanciare | —          |
+| open-hand-technique                                | 3    | DESCRITTIVO   | PASSIVE       | —                         | —          |
+| slow-fall                                          | 4    | DESCRITTIVO   | REACTION      | —                         | —          |
+| monk-extra-attack                                  | 5    | PASSIVO       | PASSIVE       | —                         | —          |
+| stunning-strike                                    | 5    | USO           | FREE          | 1 KI                      | —          |
+| ki-empowered-strikes                               | 6    | DESCRITTIVO   | PASSIVE       | —                         | —          |
+| wholeness-of-body                                  | 6    | USO           | ACTION        | WHOLENESS_OF_BODY: 1      | LONG_REST  |
+| monk-evasion                                       | 7    | DESCRITTIVO   | PASSIVE       | —                         | —          |
+| stillness-of-mind                                  | 7    | USO           | ACTION        | —                         | —          |
+| purity-of-body                                     | 10   | PASSIVO       | PASSIVE       | —                         | —          |
+| tranquility                                        | 11   | DESCRITTIVO   | PASSIVE       | —                         | —          |
+| tongue-of-the-sun-and-moon                         | 13   | DESCRITTIVO   | PASSIVE       | —                         | —          |
+| diamond-soul                                       | 14   | PASSIVO e USO | FREE (ritiro) | 1 KI per il ritiro        | —          |
+| monk-timeless-body                                 | 15   | DESCRITTIVO   | PASSIVE       | —                         | —          |
+| quivering-palm                                     | 17   | USO           | ACTION        | 3 KI                      | —          |
+| empty-body                                         | 18   | EFFETTO       | ACTION        | 4 KI                      | —          |
+| perfect-self                                       | 20   | DESCRITTIVO   | PASSIVE       | —                         | —          |
+
+- Arti marziali, senza armatura e senza scudo: il colpo senz'armi usa la migliore tra FOR e DES e il
+  dado delle arti marziali (d4, d6 dal 5°, d8 dall'11°, d10 dal 17°); le armi da monaco
+  (`srdWeapon` con la proprietà `monk` del dataset) usano il migliore tra il loro dado e quello
+  delle arti marziali. Il colpo senz'armi come azione bonus compare tra le opzioni.
+- CD del ki: 8 + bonus di competenza + mod. SAG, mostrata nella scheda.
+- Raffica di colpi, Difesa paziente, Passo del vento, Colpo stordente, Palmo vibrante e il rilancio
+  di Deviare proiettili consumano solo i punti ki: gli effetti sul turno e sui bersagli li gestisce
+  il frontend. La riduzione dei danni di Deviare proiettili la applica il frontend alla quantità.
+- Movimento senza armatura, senza armatura e senza scudo: velocità + 10 ft (2°), + 15 (6°), + 20
+  (10°), + 25 (14°), + 30 (18°).
+- Attacco extra: 2 attacchi per azione Attacco.
+- Integrità del corpo: cura 3 × livello, con le regole delle cure.
+- Quiete mentale: rimuove le condizioni affascinato e spaventato.
+- Purezza del corpo: immunità ai danni da veleno; l'immunità alla condizione avvelenato è
+  descrittiva.
+- Anima adamantina: competenza in tutti i TS; il ritiro di un TS fallito consuma 1 ki.
+- Corpo vuoto: effetto `EMPTY_BODY`, resistenza a tutti i danni tranne forza; la condizione
+  invisibile la attiva l'utente. Termina a richiesta, alla morte e con il riposo lungo.
+- Sé perfetto: l'utente recupera i 4 ki impostando a mano gli usi spesi.
+
+#### Paladino
+
+| Privilegio                           | Liv. | Tipo        | Costo    | Risorsa                            | Recupero   |
+| ------------------------------------ | ---- | ----------- | -------- | ---------------------------------- | ---------- |
+| divine-sense                         | 1    | USO         | ACTION   | DIVINE_SENSE: max(0, 1 + mod. CAR) | LONG_REST  |
+| lay-on-hands                         | 1    | USO         | ACTION   | LAY_ON_HANDS: 5 × livello, in PF   | LONG_REST  |
+| divine-smite                         | 2    | USO         | FREE     | uno slot incantesimo               | —          |
+| fighting-style-defense               | 2    | DESCRITTIVO | PASSIVE  | —                                  | —          |
+| fighting-style-dueling               | 2    | PASSIVO     | PASSIVE  | —                                  | —          |
+| fighting-style-great-weapon-fighting | 2    | DESCRITTIVO | PASSIVE  | —                                  | —          |
+| fighting-style-protection            | 2    | DESCRITTIVO | REACTION | —                                  | —          |
+| divine-health                        | 3    | DESCRITTIVO | PASSIVE  | —                                  | —          |
+| channel-divinity                     | 3    | RISORSA     | PASSIVE  | CHANNEL_DIVINITY: 1                | SHORT_REST |
+| channel-divinity-sacred-weapon       | 3    | EFFETTO     | ACTION   | 1 CHANNEL_DIVINITY                 | —          |
+| channel-divinity-turn-the-unholy     | 3    | USO         | ACTION   | 1 CHANNEL_DIVINITY                 | —          |
+| paladin-extra-attack                 | 5    | PASSIVO     | PASSIVE  | —                                  | —          |
+| aura-of-protection                   | 6    | PASSIVO     | PASSIVE  | —                                  | —          |
+| aura-of-devotion                     | 7    | DESCRITTIVO | PASSIVE  | —                                  | —          |
+| aura-of-courage                      | 10   | DESCRITTIVO | PASSIVE  | —                                  | —          |
+| improved-divine-smite                | 11   | PASSIVO     | PASSIVE  | —                                  | —          |
+| cleansing-touch                      | 14   | USO         | ACTION   | CLEANSING_TOUCH: max(1, mod. CAR)  | LONG_REST  |
+| purity-of-spirit                     | 15   | DESCRITTIVO | PASSIVE  | —                                  | —          |
+| aura-improvements                    | 18   | DESCRITTIVO | PASSIVE  | —                                  | —          |
+| holy-nimbus                          | 20   | USO         | ACTION   | HOLY_NIMBUS: 1                     | LONG_REST  |
+
+- Imposizione delle mani: dati richiesti i punti da spendere e se il bersaglio è il paladino stesso;
+  in quel caso cura i punti spesi con le regole delle cure. `422` se i punti rimasti non bastano.
+- Punizione divina: dati richiesti il livello dello slot e se il bersaglio è un non morto o un
+  immondo. Spende uno slot libero di quel livello e restituisce i dadi radiosi da tirare: 2d8 + 1d8
+  per livello oltre il 1°, al massimo 5d8, più 1d8 contro non morti e immondi.
+- Arma sacra: effetto `SACRED_WEAPON`, somma il mod. CAR (minimo + 1) al tiro per colpire degli
+  attacchi con arma (non al colpo senz'armi). Termina a richiesta, a 0 PF, alla morte e con il
+  riposo lungo.
+- Percezione del divino, Scacciare gli empi, Tocco purificante e Nimbo sacro consumano solo l'uso;
+  la CD di Scacciare gli empi è quella degli incantesimi.
+- Attacco extra: 2 attacchi per azione Attacco.
+- Aura di protezione: mod. CAR (minimo + 1) sommato a tutti i TS del paladino, se è cosciente.
+- Punizione divina migliorata: + 1d8 radiosi negli attacchi in mischia con arma (non nel colpo
+  senz'armi).
+
+#### Ranger
+
+| Privilegio                                                                | Liv.     | Tipo        | Costo        | Risorsa              | Recupero |
+| ------------------------------------------------------------------------- | -------- | ----------- | ------------ | -------------------- | -------- |
+| favored-enemy-1-type, -2-types, -3-enemies                                | 1, 6, 14 | DESCRITTIVO | PASSIVE      | —                    | —        |
+| natural-explorer-1-terrain-type, -2-, -3-terrain-types                    | 1, 6, 10 | DESCRITTIVO | PASSIVE      | —                    | —        |
+| ranger-fighting-style-archery                                             | 2        | PASSIVO     | PASSIVE      | —                    | —        |
+| ranger-fighting-style-defense                                             | 2        | DESCRITTIVO | PASSIVE      | —                    | —        |
+| ranger-fighting-style-dueling                                             | 2        | PASSIVO     | PASSIVE      | —                    | —        |
+| ranger-fighting-style-two-weapon-fighting                                 | 2        | PASSIVO     | PASSIVE      | —                    | —        |
+| primeval-awareness                                                        | 3        | USO         | ACTION       | uno slot incantesimo | —        |
+| hunters-prey-colossus-slayer, -giant-killer, -horde-breaker               | 3        | DESCRITTIVO | —            | —                    | —        |
+| ranger-extra-attack                                                       | 5        | PASSIVO     | PASSIVE      | —                    | —        |
+| defensive-tactics-escape-the-horde, -multiattack-defense, -steel-will     | 7        | DESCRITTIVO | PASSIVE      | —                    | —        |
+| ranger-lands-stride                                                       | 8        | DESCRITTIVO | PASSIVE      | —                    | —        |
+| hide-in-plain-sight                                                       | 10       | DESCRITTIVO | ACTION       | —                    | —        |
+| multiattack-volley, -whirlwind-attack                                     | 11       | DESCRITTIVO | ACTION       | —                    | —        |
+| vanish                                                                    | 14       | DESCRITTIVO | BONUS_ACTION | —                    | —        |
+| superior-hunters-defense-evasion, -stand-against-the-tide, -uncanny-dodge | 15       | DESCRITTIVO | —            | —                    | —        |
+| feral-senses                                                              | 18       | DESCRITTIVO | PASSIVE      | —                    | —        |
+| foe-slayer                                                                | 20       | DESCRITTIVO | PASSIVE      | —                    | —        |
+
+- Consapevolezza primordiale: dato richiesto il livello dello slot; spende uno slot libero di quel
+  livello.
+- Attacco extra: 2 attacchi per azione Attacco.
+- Il dado extra di Ammazzacolossi lo aggiunge il client, una volta per turno.
 
 #### Stregone
 

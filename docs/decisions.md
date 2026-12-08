@@ -128,7 +128,9 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   l'utente corregge i dati invece di perderli. Slot e risorse usati oltre il nuovo massimo vengono
   invece riportati al massimo, perché sono contatori e non scelte.
 - **Categoria dell'armatura e scudo**: nuovi campi usati solo dalle condizioni dei privilegi (es.
-  Difesa senza armatura, Movimento senza armatura). La CA resta inserita dall'utente.
+  Movimento veloce, Movimento senza armatura, Arti marziali, Ira). La CA resta inserita
+  dall'utente, quindi i privilegi che la cambiano (Difesa senza armatura, stile Defense) sono solo
+  descrittivi (vedi "Privilegi automatizzati").
 - **Limiti di quantità**: al massimo 20 attacchi e 50 privilegi personalizzati per personaggio.
 - **Fasi**: documentazione; nucleo del combattimento (stato salvato, attacchi, danni, cure, tiri
   contro la morte, riposi); dati SRD, incantesimi e slot; privilegi automatizzati, preceduti
@@ -180,3 +182,16 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Ira con armatura pesante**: come nell'SRD, si attiva e consuma l'uso, ma non dà benefici.
 - **Punti stregoneria oltre il massimo**: convertire uno slot è sempre ammesso; i punti in eccesso
   si perdono, senza errore.
+- **CA nei privilegi**: Difesa senza armatura (barbaro, monaco) e lo stile Defense restano
+  descrittivi, perché la CA la inserisce l'utente; una CA calcolata cambierebbe lo scope.
+- **Correzione manuale delle risorse**: l'utente può impostare gli usi spesi di ogni risorsa, come
+  per i privilegi personalizzati, per correggere errori e per i casi non automatizzati.
+- **Effetti di un solo turno**: vantaggi, svantaggi, azioni in più e dadi extra una volta per turno
+  (es. Attacco irruento, Attacco furtivo) non si salvano; li suggerisce o li aggiunge il frontend.
+- **Stile Dueling**: si applica agli attacchi in mischia senza la proprietà TWO_HANDED; che l'altra
+  mano sia libera lo controlla l'utente.
+- **Ira implacabile**: il risultato del TS arriva con la richiesta di danni, come Tenacia
+  implacabile; la CD è mostrata nella scheda. **Frenesia**: l'indebolimento + 1 si applica quando
+  l'Ira finisce, anche con il riposo lungo (prima della riduzione del riposo).
+- **Dati di classe da importare**: oltre a `class_specific`, la proprietà `monk` delle armi, finora
+  ignorata, che serve ad Arti marziali.
