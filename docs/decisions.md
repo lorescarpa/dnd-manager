@@ -167,3 +167,16 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   un `int[]` Java su un array PostgreSQL; i CHECK del database controllano lunghezza, assenza di
   NULL e valori ≥ 0. Il limite "usati ≤ massimo" resta nel backend, perché il massimo viene dalla
   tabella di classe.
+
+## Privilegi automatizzati (2026-12-08)
+
+- **Formato dell'elenco** in `domain.md`: una tabella per classe (privilegio, livello, tipo, costo,
+  risorsa, recupero), con sotto le regole dei privilegi che si usano o si attivano. I tipi sono
+  PASSIVO, RISORSA, USO, EFFETTO e DESCRITTIVO.
+- **Valori per livello** (usi di Ira, bonus ai danni dell'Ira, punti stregoneria, punti ki, dadi di
+  Attacco furtivo…): vengono dal campo `class_specific` delle tabelle di classe del dataset, importato
+  con una nuova migrazione generata dallo script, come il resto dei dati SRD. Niente costanti nel
+  codice.
+- **Ira con armatura pesante**: come nell'SRD, si attiva e consuma l'uso, ma non dà benefici.
+- **Punti stregoneria oltre il massimo**: convertire uno slot è sempre ammesso; i punti in eccesso
+  si perdono, senza errore.

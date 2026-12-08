@@ -341,11 +341,87 @@ scelti, Attacco furtivo già usato nel turno, risultati dei tiri, registro del c
 
 - I privilegi di classe, sottoclasse SRD e razza che servono in combattimento sono automatizzati:
   usi massimi, costo in azioni, recupero ed effetti sui calcoli (es. Ira: bonus ai danni e resistenze).
-- L'elenco completo, con livello, costo, risorsa, recupero ed effetto di ogni privilegio, si definisce
-  in questo documento prima della fase dei privilegi.
+- L'elenco completo, con livello, costo, risorsa, recupero ed effetto di ogni privilegio, è qui
+  sotto, per classe e razza.
 - I privilegi senza effetti calcolabili vengono mostrati con la loro descrizione.
 - Le opzioni disponibili e le azioni per usare risorse ed effetti attivi (es. attivare l'Ira, Magia
   flessibile) entrano in `api.yaml` insieme a questo elenco, nella fase dei privilegi.
+
+#### Come leggere l'elenco
+
+Ogni classe ha una tabella con i privilegi SRD della classe e della sua sottoclasse; le razze hanno
+una tabella comune.
+
+| Colonna    | Significato                                                                                   |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| Privilegio | chiave SRD (`srd_features`); per le razze il nome del tratto                                  |
+| Liv.       | livello di classe da cui il personaggio lo ha                                                 |
+| Tipo       | PASSIVO: cambia i calcoli senza azioni (es. Difesa senza armatura) · RISORSA: definisce una risorsa usata da altri privilegi · USO: applica subito il suo effetto (es. Recuperare energie) · EFFETTO: si attiva, dura più turni e cambia i calcoli finché è attivo, salvato in `activeEffects` (es. Ira) · DESCRITTIVO: solo mostrato con la descrizione SRD |
+| Costo      | `ActionCost`: ACTION, BONUS_ACTION, REACTION, FREE, PASSIVE                                   |
+| Risorsa    | chiave (`CatalogKey`) e massimo per livello; — se senza limite                                |
+| Recupero   | SHORT_REST (vale anche il riposo lungo), LONG_REST, —                                         |
+
+Sotto ogni tabella, i privilegi USO ed EFFETTO hanno le loro regole: dati richiesti, casi rifiutati
+(`422`), cosa cambia nello stato salvato, quando terminano.
+
+Regole comuni:
+
+- Un privilegio con costo ACTION, BONUS_ACTION o REACTION richiede un personaggio cosciente (non
+  morto, PF > 0, senza la condizione privo di sensi), altrimenti `422`, come per il lancio di
+  incantesimi.
+- Senza usi rimasti della risorsa: `422`.
+- Le chiavi di risorse ed effetti sono in maiuscolo e di norma riprendono il nome del privilegio;
+  una risorsa e un effetto possono avere la stessa chiave (es. `RAGE`).
+- Una risorsa senza limite a un certo livello (es. Ira al 20°) non compare in `resources` e non si
+  consuma.
+- I valori per livello (usi, bonus, punti) vengono dalle tabelle di classe dei dati SRD.
+
+#### Barbaro
+
+| Privilegio | Liv. | Tipo    | Costo        | Risorsa                                                           | Recupero  |
+| ---------- | ---- | ------- | ------------ | ----------------------------------------------------------------- | --------- |
+| rage       | 1    | EFFETTO | BONUS_ACTION | RAGE: 2 (liv. 1), 3 (3), 4 (6), 5 (12), 6 (17), senza limite (20) | LONG_REST |
+
+**Ira** (`rage`, effetto `RAGE`)
+
+- Attivazione: consuma un uso di RAGE e termina la concentrazione; `422` se l'Ira è già attiva.
+- Effetti, solo se `armorWorn` ≠ HEAVY (con l'armatura pesante l'Ira si attiva ma non dà benefici):
+  - bonus ai danni negli attacchi in mischia con FOR (attacchi MELEE con `ability` STR e colpo
+    senz'armi): +2 (liv. 1–8), +3 (9–15), +4 (16–20);
+  - resistenza a contundente, perforante e tagliente, nelle difese e nei danni applicati;
+  - vantaggio a prove e TS di FOR: lo suggerisce il frontend, come per le condizioni.
+- Con l'Ira attiva non si lanciano incantesimi (`422` su `spell-casts`).
+- Termina a richiesta, a 0 PF, alla morte e con il riposo lungo. La fine per un turno senza
+  attaccare né subire danni la decide l'utente, perché il turno non è salvato.
+
+#### Guerriero
+
+| Privilegio  | Liv. | Tipo | Costo        | Risorsa        | Recupero   |
+| ----------- | ---- | ---- | ------------ | -------------- | ---------- |
+| second-wind | 1    | USO  | BONUS_ACTION | SECOND_WIND: 1 | SHORT_REST |
+
+**Recuperare energie** (`second-wind`)
+
+- Dato richiesto: il risultato del d10, tra 1 e 10 (`400` fuori dai limiti).
+- Cura il risultato più il livello, con le regole delle cure (fino ai PF massimi effettivi).
+
+#### Stregone
+
+| Privilegio                             | Liv. | Tipo    | Costo        | Risorsa                         | Recupero  |
+| -------------------------------------- | ---- | ------- | ------------ | ------------------------------- | --------- |
+| font-of-magic                          | 2    | RISORSA | PASSIVE      | SORCERY_POINTS: pari al livello | LONG_REST |
+| flexible-casting-creating-spell-slots  | 2    | USO     | BONUS_ACTION | SORCERY_POINTS                  | —         |
+| flexible-casting-converting-spell-slot | 2    | USO     | BONUS_ACTION | uno slot incantesimo            | —         |
+
+**Magia flessibile**
+
+- Creare uno slot: dato richiesto il livello, tra 1 e 5; costa 2, 3, 5, 6 o 7 punti stregoneria
+  (dal 1° al 5° livello) e aggiunge 1 a `extraSpellSlots` di quel livello. `422` se i punti non
+  bastano.
+- Convertire uno slot: dato richiesto il livello dello slot; spende uno slot libero di quel livello
+  e recupera tanti punti quanto il livello, senza superare il massimo (i punti in eccesso si
+  perdono). `422` se non c'è uno slot libero.
+- Gli slot creati spariscono con il riposo lungo (vedi "Riposi").
 
 ### Riposi
 
