@@ -1,9 +1,12 @@
 package it.lorenzoscarpa.dnd.character;
 
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -37,6 +40,19 @@ public interface CharacterRepository extends JpaRepository<CharacterEntity, UUID
 			                  where o.campaignId = c.campaignId and o.ownerId = :userId))
 			""")
 	boolean isReadableBy(@Param("characterId") UUID characterId, @Param("userId") UUID userId);
+
+	/**
+	 * Loads the character and locks its row until the transaction ends ("select … for update"):
+	 * another transaction that asks for the same lock waits here, then reads the state saved by
+	 * the first one. Used by the combat actions, which do not send a version (docs/decisions.md):
+	 * two damages sent together are applied one after the other, none is lost.
+	 *
+	 * <p>Only the characters row is locked; the child tables are read normally, which is enough
+	 * because every change to a character goes through this row (its version).
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select c from CharacterEntity c where c.id = :id")
+	Optional<CharacterEntity> findByIdForUpdate(@Param("id") UUID id);
 
 	/**
 	 * Links the character to the campaign only if it belongs to the user and has no campaign yet.

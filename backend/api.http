@@ -17,6 +17,7 @@
 @characterId = {{createCharacter.response.body.$.id}}
 @campaignId = {{createCampaign.response.body.$.id}}
 @inviteCode = {{createCampaign.response.body.$.inviteCode}}
+@clericId = {{createCleric.response.body.$.id}}
 
 ######################################################################
 # Auth
@@ -86,7 +87,7 @@ GET {{baseUrl}}/users/me
 # Personaggi (giocatore)
 ######################################################################
 
-### Crea un personaggio (level, speed, currentHp, temporaryHp con i default)
+### Crea un personaggio (level, speed, currentHp, temporaryHp, armorWorn… con i default)
 # @name createCharacter
 POST {{baseUrl}}/characters
 Authorization: Bearer {{playerToken}}
@@ -95,14 +96,23 @@ Content-Type: application/json
 {
   "name": "Thorin",
   "race": "DWARF",
+  "subrace": "HILL_DWARF",
   "characterClass": "FIGHTER",
-  "subclass": "Champion",
   "alignment": "LAWFUL_GOOD",
   "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
   "savingThrowProficiencies": ["STR", "CON"],
   "skillProficiencies": ["ATHLETICS", "PERCEPTION"],
   "armorClass": 16,
   "maxHp": 12,
+  "attacks": [
+    { "name": "Battleaxe", "kind": "MELEE", "ability": "STR", "proficient": true,
+      "damageDiceCount": 1, "damageDie": "D8", "versatileDie": "D10", "damageType": "SLASHING",
+      "properties": ["VERSATILE"] }
+  ],
+  "customFeatures": [
+    { "name": "Grido di battaglia", "source": "Regola della casa", "actionCost": "BONUS_ACTION",
+      "maxUses": 1, "recharge": "SHORT_REST" }
+  ],
   "inventory": [
     { "name": "Ascia da battaglia", "quantity": 1, "notes": "1d8 taglienti, versatile (1d10)" },
     { "name": "Razioni", "quantity": 5 }
@@ -125,6 +135,22 @@ Content-Type: application/json
   "currentHp": 10
 }
 
+### Crea un nano senza sottorazza e con una sottoclasse prima del 3° livello → 400 (due errori)
+POST {{baseUrl}}/characters
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{
+  "name": "Errore",
+  "race": "DWARF",
+  "characterClass": "FIGHTER",
+  "subclass": "CHAMPION",
+  "alignment": "NEUTRAL",
+  "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
+  "armorClass": 16,
+  "maxHp": 12
+}
+
 ### Crea inviando ownerId → 400 (campo non ammesso)
 POST {{baseUrl}}/characters
 Authorization: Bearer {{playerToken}}
@@ -134,6 +160,7 @@ Content-Type: application/json
   "ownerId": "00000000-0000-0000-0000-000000000000",
   "name": "Intruso",
   "race": "ELF",
+  "subrace": "HIGH_ELF",
   "characterClass": "ROGUE",
   "alignment": "CHAOTIC_NEUTRAL",
   "abilityScores": { "STR": 10, "DEX": 16, "CON": 12, "INT": 12, "WIS": 10, "CHA": 14 },
@@ -166,7 +193,8 @@ Authorization: Bearer {{playerToken}}
 GET {{baseUrl}}/characters/{{characterId}}
 Authorization: Bearer {{playerToken}}
 
-### Aggiorna la scheda (usa la version appena letta)
+### Aggiorna la scheda (usa la version appena letta; per conservare gli usi spesi dei privilegi
+### personalizzati rimanda il loro id, qui quello letto dalla scheda)
 PUT {{baseUrl}}/characters/{{characterId}}
 Authorization: Bearer {{playerToken}}
 Content-Type: application/json
@@ -175,21 +203,42 @@ Content-Type: application/json
   "version": {{getCharacter.response.body.$.version}},
   "name": "Thorin",
   "race": "DWARF",
+  "subrace": "HILL_DWARF",
   "characterClass": "FIGHTER",
-  "subclass": "Champion",
-  "level": 2,
+  "subclass": "CHAMPION",
+  "level": 3,
   "alignment": "LAWFUL_GOOD",
   "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
   "savingThrowProficiencies": ["STR", "CON"],
   "skillProficiencies": ["ATHLETICS", "PERCEPTION"],
+  "skillExpertise": [],
+  "featureChoices": [
+    { "feature": "fighter-fighting-style", "option": "fighter-fighting-style-defense" }
+  ],
   "armorClass": 16,
+  "armorWorn": "MEDIUM",
+  "shieldEquipped": false,
   "speed": 25,
-  "maxHp": 20,
-  "currentHp": 14,
+  "maxHp": 28,
+  "currentHp": 20,
   "temporaryHp": 3,
   "inventory": [
     { "name": "Ascia da battaglia", "quantity": 1, "notes": "1d8 taglienti, versatile (1d10)" },
     { "name": "Razioni", "quantity": 4 }
+  ],
+  "attacks": [
+    { "name": "Battleaxe", "kind": "MELEE", "ability": "STR", "proficient": true,
+      "damageDiceCount": 1, "damageDie": "D8", "versatileDie": "D10", "damageType": "SLASHING",
+      "properties": ["VERSATILE"], "srdWeapon": "battleaxe" },
+    { "name": "Handaxe", "kind": "MELEE", "ability": "STR", "proficient": true,
+      "damageDiceCount": 1, "damageDie": "D6", "damageType": "SLASHING",
+      "properties": ["LIGHT", "THROWN"], "normalRange": 20, "longRange": 60, "srdWeapon": "handaxe" }
+  ],
+  "spells": [],
+  "customFeatures": [
+    { "id": "{{getCharacter.response.body.$.customFeatures[0].id}}",
+      "name": "Grido di battaglia", "source": "Regola della casa", "actionCost": "BONUS_ACTION",
+      "maxUses": 1, "recharge": "SHORT_REST" }
   ]
 }
 
@@ -202,23 +251,341 @@ Content-Type: application/json
   "version": {{getCharacter.response.body.$.version}},
   "name": "Thorin",
   "race": "DWARF",
+  "subrace": "HILL_DWARF",
   "characterClass": "FIGHTER",
   "level": 2,
   "alignment": "LAWFUL_GOOD",
   "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
   "savingThrowProficiencies": [],
   "skillProficiencies": [],
+  "skillExpertise": [],
+  "featureChoices": [],
   "armorClass": 16,
+  "armorWorn": "NONE",
+  "shieldEquipped": false,
   "speed": 25,
   "maxHp": 20,
   "currentHp": 20,
   "temporaryHp": 0,
-  "inventory": []
+  "inventory": [],
+  "attacks": [],
+  "spells": [],
+  "customFeatures": []
+}
+
+### Chierica della Vita di 3° livello: gli incantesimi di dominio compaiono nella risposta
+### con alwaysPrepared = true, senza inviarli; prepared vale solo per gli incantesimi di livello ≥ 1.
+### spellSlots mostra gli slot della tabella di classe (4 di 1° livello, 2 di 2°)
+# @name createCleric
+POST {{baseUrl}}/characters
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{
+  "name": "Mira",
+  "race": "HUMAN",
+  "characterClass": "CLERIC",
+  "subclass": "LIFE",
+  "level": 3,
+  "alignment": "LAWFUL_GOOD",
+  "abilityScores": { "STR": 12, "DEX": 10, "CON": 14, "INT": 10, "WIS": 16, "CHA": 12 },
+  "armorClass": 16,
+  "maxHp": 20,
+  "spells": [
+    { "spell": "sacred-flame" },
+    { "spell": "guidance" },
+    { "spell": "detect-magic", "prepared": true },
+    { "spell": "hold-person" }
+  ]
+}
+
+### Incantesimo fuori lista e scelta non valida → 400 con l'indice in errors[].field
+POST {{baseUrl}}/characters
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{
+  "name": "Vex",
+  "race": "TIEFLING",
+  "characterClass": "WARLOCK",
+  "level": 2,
+  "alignment": "CHAOTIC_NEUTRAL",
+  "abilityScores": { "STR": 8, "DEX": 14, "CON": 14, "INT": 12, "WIS": 10, "CHA": 16 },
+  "armorClass": 12,
+  "maxHp": 15,
+  "featureChoices": [{ "feature": "eldritch-invocations", "option": "eldritch-invocation-agonizing-blast" }],
+  "spells": [{ "spell": "fireball" }]
 }
 
 ### Il DM legge un personaggio non suo e non in campagna → 404
 GET {{baseUrl}}/characters/{{characterId}}
 Authorization: Bearer {{dmToken}}
+
+######################################################################
+# Combattimento (giocatore): azioni su PF e stato, senza version
+######################################################################
+
+### Subisci danni (resistenze di razza, poi PF temporanei, poi PF; il nano dimezza il veleno)
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 9, "damageType": "POISON" }
+
+### Usa Tenacia implacabile → 400 (arriva con i privilegi automatizzati)
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 3, "damageType": "FIRE", "useRelentlessEndurance": true }
+
+### Imposta i PF temporanei (sostituiscono quelli attuali)
+PUT {{baseUrl}}/characters/{{characterId}}/temporary-hp
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 5 }
+
+### Cura (fino ai PF massimi effettivi)
+POST {{baseUrl}}/characters/{{characterId}}/healing
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 4 }
+
+### Stabilizza un personaggio cosciente → 422
+POST {{baseUrl}}/characters/{{characterId}}/stabilize
+Authorization: Bearer {{playerToken}}
+
+### Scendi a 0 PF (privo di sensi; danno massiccio se ne resta almeno quanto i PF massimi)
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 30, "damageType": "SLASHING" }
+
+### Tiro contro la morte (risultato naturale del d20)
+POST {{baseUrl}}/characters/{{characterId}}/death-saves
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "roll": 12 }
+
+### Danno critico a 0 PF: due fallimenti
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 1, "damageType": "PIERCING", "critical": true }
+
+### Stabilizza (es. prova di Medicina di un alleato); se è già morto → 422
+POST {{baseUrl}}/characters/{{characterId}}/stabilize
+Authorization: Bearer {{playerToken}}
+
+### Riporta in vita (solo se morto, altrimenti 422)
+POST {{baseUrl}}/characters/{{characterId}}/revive
+Authorization: Bearer {{playerToken}}
+
+### Cura a 0 PF: riprende coscienza e azzera i tiri contro la morte
+POST {{baseUrl}}/characters/{{characterId}}/healing
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 10 }
+
+### Indebolimento 4: PF massimi effettivi dimezzati, PF attuali riportati al nuovo massimo
+PUT {{baseUrl}}/characters/{{characterId}}/exhaustion
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "level": 4 }
+
+### Riporta l'indebolimento a 0
+PUT {{baseUrl}}/characters/{{characterId}}/exhaustion
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "level": 0 }
+
+### Attiva una condizione (idempotente; trattenuto azzera la velocità effettiva)
+PUT {{baseUrl}}/characters/{{characterId}}/conditions/RESTRAINED
+Authorization: Bearer {{playerToken}}
+
+### Disattiva la condizione
+DELETE {{baseUrl}}/characters/{{characterId}}/conditions/RESTRAINED
+Authorization: Bearer {{playerToken}}
+
+### Condizione sconosciuta → 400
+PUT {{baseUrl}}/characters/{{characterId}}/conditions/SLEEPY
+Authorization: Bearer {{playerToken}}
+
+### Termina la concentrazione (idempotente: il guerriero non è concentrato, non cambia nulla)
+DELETE {{baseUrl}}/characters/{{characterId}}/concentration
+Authorization: Bearer {{playerToken}}
+
+### Usa il privilegio personalizzato (usi spesi = 1; oltre maxUses → 422)
+PUT {{baseUrl}}/characters/{{characterId}}/custom-features/{{getCharacter.response.body.$.customFeatures[0].id}}/uses-spent
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "usesSpent": 1 }
+
+### Privilegio che non appartiene al personaggio → 404
+PUT {{baseUrl}}/characters/{{characterId}}/custom-features/00000000-0000-0000-0000-000000000000/uses-spent
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "usesSpent": 1 }
+
+### Riposo breve: spendi due dadi vita (d10 del guerriero; ognuno + mod. COS, minimo 0)
+POST {{baseUrl}}/characters/{{characterId}}/short-rest
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "hitDiceRolls": [7, 2] }
+
+### Riposo breve con un tiro oltre il dado vita della classe → 400 su hitDiceRolls[0]
+POST {{baseUrl}}/characters/{{characterId}}/short-rest
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "hitDiceRolls": [12] }
+
+### Riposo breve con recupero di slot → 400 (l'uso di Recupero arcano arriva con i privilegi automatizzati)
+POST {{baseUrl}}/characters/{{characterId}}/short-rest
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "hitDiceRolls": [], "slotRecovery": [{ "level": 1, "count": 1 }] }
+
+### Riposo lungo (richiede almeno 1 PF; indebolimento − 1, PF al massimo, metà dei dadi vita)
+POST {{baseUrl}}/characters/{{characterId}}/long-rest
+Authorization: Bearer {{playerToken}}
+
+### Il guerriero lancia un incantesimo che non ha → 422
+POST {{baseUrl}}/characters/{{characterId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "fire-bolt", "method": "CANTRIP" }
+
+######################################################################
+# Incantesimi (la chierica della Vita creata sopra)
+######################################################################
+
+### Trucchetto: dadi al livello del personaggio, nessuno slot, la version non cambia
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "sacred-flame", "method": "CANTRIP" }
+
+### Incantesimo di dominio con uno slot di 2° livello: 2d8 + mod. SAG di cura, slot speso
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "cure-wounds", "method": "SLOT", "slotLevel": 2 }
+
+### Incantesimo a concentrazione: concentration = Bless
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "bless", "method": "SLOT", "slotLevel": 1 }
+
+### Rituale preparato: nessuno slot; la nuova concentrazione sostituisce Bless
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "detect-magic", "method": "RITUAL" }
+
+### Danni mentre è concentrata: concentrationCheckDc = max(10, danno / 2)
+POST {{baseUrl}}/characters/{{clericId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 4, "damageType": "FIRE" }
+
+### Termina la concentrazione (es. TS su Costituzione fallito)
+DELETE {{baseUrl}}/characters/{{clericId}}/concentration
+Authorization: Bearer {{playerToken}}
+
+### Hold Person non è preparato → 422
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "hold-person", "method": "SLOT", "slotLevel": 2 }
+
+### Slot di 3° livello che la chierica non ha → 422
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "cure-wounds", "method": "SLOT", "slotLevel": 3 }
+
+### SLOT senza slotLevel e incantesimo inesistente → 400 su slotLevel e spell
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "hellfire", "method": "SLOT" }
+
+### Arcano mistico → 400 (gli usi arrivano con i privilegi automatizzati)
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "bless", "method": "MYSTIC_ARCANUM" }
+
+### Riposo lungo: tutti gli slot recuperati
+POST {{baseUrl}}/characters/{{clericId}}/long-rest
+Authorization: Bearer {{playerToken}}
+
+### Il DM applica danni a un personaggio non in campagna → 404
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{dmToken}}
+Content-Type: application/json
+
+{ "amount": 1, "damageType": "FIRE" }
+
+######################################################################
+# Dati SRD (qualsiasi utente autenticato)
+######################################################################
+
+### Incantesimi del mago di 3° livello (ordinati per nome)
+GET {{baseUrl}}/srd/spells?characterClass=WIZARD&level=3
+Authorization: Bearer {{playerToken}}
+
+### Tutti i trucchetti
+GET {{baseUrl}}/srd/spells?level=0
+Authorization: Bearer {{playerToken}}
+
+### Livello fuori dai limiti → 400 su level
+GET {{baseUrl}}/srd/spells?level=10
+Authorization: Bearer {{playerToken}}
+
+### Dettaglio di un incantesimo
+GET {{baseUrl}}/srd/spells/fireball
+Authorization: Bearer {{playerToken}}
+
+### Incantesimo inesistente → 404
+GET {{baseUrl}}/srd/spells/wish-upon-a-star
+Authorization: Bearer {{playerToken}}
+
+### Armi SRD (per precompilare gli attacchi)
+GET {{baseUrl}}/srd/weapons
+Authorization: Bearer {{playerToken}}
+
+### Privilegi del warlock, con le suppliche ammesse per livello
+GET {{baseUrl}}/srd/features?characterClass=WARLOCK
+Authorization: Bearer {{playerToken}}
+
+### Privilegi senza classe → 400
+GET {{baseUrl}}/srd/features
+Authorization: Bearer {{playerToken}}
 
 ######################################################################
 # Campagne
@@ -292,6 +659,13 @@ Authorization: Bearer {{dmToken}}
 ### Il DM prova a eliminare il personaggio → 403 (può leggerlo, non eliminarlo)
 DELETE {{baseUrl}}/characters/{{characterId}}
 Authorization: Bearer {{dmToken}}
+
+### Il DM prova ad applicare danni al personaggio in campagna → 403
+POST {{baseUrl}}/characters/{{characterId}}/damage
+Authorization: Bearer {{dmToken}}
+Content-Type: application/json
+
+{ "amount": 1, "damageType": "FIRE" }
 
 ### Il giocatore prova a modificare la campagna → 403
 PUT {{baseUrl}}/campaigns/{{campaignId}}

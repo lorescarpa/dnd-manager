@@ -81,3 +81,89 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Limite noto**: il controllo "codice libero" e l'inserimento non sono atomici. Se due creazioni
   simultanee estraessero lo stesso codice, la seconda fallirebbe con `500`; con 36⁸ codici la
   probabilità è trascurabile.
+
+## Combattimento: ambito e dati (2026-12-06)
+
+- **Ambito**: versione completa entro i limiti dell'SRD 5.1. Privilegi di classe, delle 12
+  sottoclassi SRD e di razza, incantesimi e slot, maestria e sottorazze. La multiclasse resta
+  esclusa: cambierebbe il modello di base (livello, dadi vita e slot per classe).
+- **Sottoclassi**: l'SRD 5.1 contiene una sola sottoclasse per classe e le altre non hanno una
+  licenza aperta. `subclass` diventa un enum con le 12 sottoclassi SRD più `CUSTOM`, che ha solo un
+  nome libero. Tutto ciò che non è nell'SRD si inserisce come privilegio personalizzato, senza
+  effetti automatici.
+- **Migrazione dei personaggi esistenti**: un `subclass` di testo libero diventa `CUSTOM` con lo
+  stesso testo come nome. La sottorazza viene impostata in automatico, perché ogni razza ha una
+  sola sottorazza SRD. Per i dragonidi esistenti la discendenza draconica resta vuota nel database
+  finché l'utente non la indica: la PUT la richiede.
+- **Fonte dei dati SRD**: dataset `5e-database` (`5e-bits/5e-srd-api`, cartella
+  `packages/5e-database/src/2014/en`) a un commit fissato. Il repository originale
+  `5e-bits/5e-database` è stato archiviato il 2026-10-02. Uno script converte i JSON in una
+  migrazione Flyway, quindi nessuna libreria nuova entra nell'applicazione. Il dataset non indica da
+  quale documento sia stato trascritto: i dati vengono controllati a campione durante
+  l'importazione.
+- **Licenze**: il contenuto SRD 5.1 si usa con licenza CC-BY-4.0 di Wizards of the Coast, con la
+  dichiarazione di attribuzione ufficiale nell'app e nel README. Il dataset è sotto licenza MIT e va
+  riportata la sua nota di copyright. I dati SRD importati sono esclusi dalla licenza CC0 del
+  repository.
+- **Lingua dei dati SRD**: nomi e descrizioni restano in inglese, come nel dataset.
+- **Stato salvato e stato del turno**: si salva tutto ciò che dura oltre il turno o che si ripristina
+  con un riposo (PF, PF temporanei, dadi vita, slot, risorse, indebolimento, tiri contro la morte,
+  condizioni, concentrazione, effetti attivi). Azioni usate, movimento, bonus temporanei alla CA,
+  vantaggi, tiri e registro restano solo nel frontend e si perdono ricaricando la pagina.
+- **Tiri di dado**: li fa il frontend, oppure l'utente inserisce il risultato dei dadi fisici. Il
+  backend riceve i risultati solo quando cambiano lo stato salvato e controlla che siano nei limiti
+  del dado.
+- **Danni**: tiri salvezza, Eludere e Schivata prodigiosa li applica il frontend alla quantità
+  inviata, perché il backend non conosce la fonte del danno (non ci sono mostri né bersagli). Il
+  backend applica immunità, resistenze, vulnerabilità, PF temporanei e le regole sui 0 PF.
+- **Dadi vita nel riposo breve**: ogni dado speso dà almeno 0 PF, anche con modificatore di
+  Costituzione negativo. L'SRD non lo dice esplicitamente.
+- **Azioni di combattimento e `version`**: le azioni di combattimento e di riposo non richiedono
+  `version`. Il backend blocca la riga del personaggio per tutta l'operazione
+  (`SELECT … FOR UPDATE`), così due azioni simultanee vengono applicate una dopo l'altra senza
+  perdere aggiornamenti. Incrementano la `version`, perché cambiano campi che anche la PUT
+  sostituisce (`currentHp`, `temporaryHp`): una PUT basata su una lettura precedente riceve `409`.
+- **Cambi di livello, classe o caratteristiche**: se la PUT rende non validi dati salvati
+  (sottoclasse, maestria, scelte dei privilegi, incantesimi) viene rifiutata con `400`, così
+  l'utente corregge i dati invece di perderli. Slot e risorse usati oltre il nuovo massimo vengono
+  invece riportati al massimo, perché sono contatori e non scelte.
+- **Categoria dell'armatura e scudo**: nuovi campi usati solo dalle condizioni dei privilegi (es.
+  Difesa senza armatura, Movimento senza armatura). La CA resta inserita dall'utente.
+- **Limiti di quantità**: al massimo 20 attacchi e 50 privilegi personalizzati per personaggio.
+- **Fasi**: documentazione; nucleo del combattimento (stato salvato, attacchi, danni, cure, tiri
+  contro la morte, riposi); dati SRD, incantesimi e slot; privilegi automatizzati, preceduti
+  dall'elenco dettagliato in `domain.md`; frontend.
+
+## Dati SRD (2026-12-06)
+
+- **Commit del dataset**: `7a36b5c14508eec72b9acfc804a485fed403cff6` di `5e-bits/5e-srd-api`
+  (12/11/2026), cartella `packages/5e-database/src/2014/en`.
+- **Script di importazione**: Python con la sola libreria standard, in `tools/srd-import/`. Scarica
+  i JSON al commit fissato e genera la migrazione Flyway; i JSON non entrano nel repository. L'output
+  è ordinato, quindi rilanciare lo script produce lo stesso file. Un aggiornamento del dataset è una
+  nuova migrazione generata da un nuovo commit.
+- **Armi senza dadi di danno**: cerbottana (danno fisso 1) e rete (nessun danno) non entrano nel
+  catalogo, perché un attacco richiede almeno un dado. Si possono annotare nell'inventario.
+- **Proprietà `monk` del dataset**: non è una proprietà delle armi SRD ma indica le armi da monaco;
+  viene ignorata. Servirà ad Arti marziali nella fase dei privilegi.
+- **Incantesimi con più tipi di danno** (Flame Strike, Ice Storm, Meteor Swarm): `SpellEffect.damage`
+  è un elenco, una voce per tipo di danno.
+- **Incantesimi del dominio della Vita**: il dataset non contiene Guardian of Faith tra quelli di 7°
+  livello. Lo script lo aggiunge come correzione e si ferma se una versione futura del dataset lo
+  contiene già. La correzione è stata applicata rigenerando `V4__srd_data.sql`, che non era ancora
+  stata rilasciata: i database locali che l'avevano già applicata vanno ricreati.
+- **Libro degli incantesimi del mago**: nessun limite al numero di incantesimi salvati, perché il
+  mago può copiare quelli trovati durante il gioco; si controlla solo il limite dei preparati.
+- **Arcano mistico e recupero di slot nel riposo breve** (Recupero arcano, Recupero naturale): sono
+  utilizzabili una volta per riposo lungo e richiedono le risorse usate, che arrivano con la fase dei
+  privilegi. Fino ad allora vengono rifiutati.
+- **Rituali per classe**: `domain.md` dice che si possono lanciare senza slot "se la classe lo
+  consente". Si applicano le regole SRD di ogni classe: il mago lancia come rituale gli incantesimi
+  del suo libro, anche se non preparati; chierico e druido solo quelli preparati; il bardo quelli
+  che conosce; il warlock solo con la supplica Book of Ancient Secrets, sugli incantesimi che
+  conosce. Paladino, ranger e stregone non possono lanciare rituali.
+- **Slot salvati come array**: `spellSlotsUsed` ed `extraSpellSlots` sono colonne `integer[]` di
+  9 elementi, uno per livello, invece di 18 colonne o di una tabella figlia. Hibernate mappa da solo
+  un `int[]` Java su un array PostgreSQL; i CHECK del database controllano lunghezza, assenza di
+  NULL e valori ≥ 0. Il limite "usati ≤ massimo" resta nel backend, perché il massimo viene dalla
+  tabella di classe.

@@ -19,10 +19,12 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -30,14 +32,19 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Character sheet. Maps the {@code characters} table and its child tables (V1__init.sql).
  *
- * <p>The three collections are lazy and never fetched together in one query: joining them would
- * multiply rows (skills × saving throws × items). Lists use the {@link CharacterSummary}
+ * <p>The collections are lazy and never fetched together in one query: joining them would
+ * multiply rows (skills × saving throws × items × …). Lists use the {@link CharacterSummary}
  * projection and never touch them.
+ *
+ * <p>The combat state (hit dice, exhaustion, death saves, conditions, slots, concentration) is not
+ * replaced by the PUT: it changes through combat actions and rests.
  *
  * <p>Collections are replaced through the {@code replace…} methods, which clear and refill the
  * same instance. Assigning a new collection would break Hibernate: it tracks changes on the
@@ -74,11 +81,25 @@ public class CharacterEntity {
 
 	@Setter
 	@Enumerated(EnumType.STRING)
+	private Subrace subrace;
+
+	@Setter
+	@Enumerated(EnumType.STRING)
+	@Column(name = "draconic_ancestry")
+	private DraconicAncestry draconicAncestry;
+
+	@Setter
+	@Enumerated(EnumType.STRING)
 	@Column(name = "character_class", nullable = false)
 	private CharacterClass characterClass;
 
 	@Setter
-	private String subclass;
+	@Enumerated(EnumType.STRING)
+	private Subclass subclass;
+
+	@Setter
+	@Column(name = "custom_subclass_name")
+	private String customSubclassName;
 
 	@Setter
 	@Column(nullable = false)
@@ -115,9 +136,31 @@ public class CharacterEntity {
 	@Column(name = "skill", nullable = false)
 	private Set<SkillKey> skillProficiencies = new HashSet<>();
 
+	@Getter(AccessLevel.NONE)
+	@ElementCollection
+	@CollectionTable(name = "character_skill_expertise", joinColumns = @JoinColumn(name = "character_id"))
+	@Enumerated(EnumType.STRING)
+	@Column(name = "skill", nullable = false)
+	private Set<SkillKey> skillExpertise = new HashSet<>();
+
+	/** Options chosen for the SRD features; validated against the catalog by the service. */
+	@Getter(AccessLevel.NONE)
+	@ElementCollection
+	@CollectionTable(name = "character_feature_choices", joinColumns = @JoinColumn(name = "character_id"))
+	private Set<FeatureChoice> featureChoices = new HashSet<>();
+
 	@Setter
 	@Column(name = "armor_class", nullable = false)
 	private int armorClass;
+
+	@Setter
+	@Enumerated(EnumType.STRING)
+	@Column(name = "armor_worn", nullable = false)
+	private ArmorCategory armorWorn = ArmorCategory.NONE;
+
+	@Setter
+	@Column(name = "shield_equipped", nullable = false)
+	private boolean shieldEquipped;
 
 	@Setter
 	@Column(nullable = false)
@@ -140,6 +183,79 @@ public class CharacterEntity {
 	@OneToMany(mappedBy = "character", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("name")
 	private List<InventoryItemEntity> inventory = new ArrayList<>();
+
+	/** Saved and deleted with the character, in the order sent by the client. */
+	@Getter(AccessLevel.NONE)
+	@OneToMany(mappedBy = "character", cascade = CascadeType.ALL, orphanRemoval = true)
+	@OrderBy("position")
+	private List<AttackEntity> attacks = new ArrayList<>();
+
+	/** Spells saved by the user; those always prepared by the subclass are computed, not saved. */
+	@Getter(AccessLevel.NONE)
+	@ElementCollection
+	@CollectionTable(name = "character_spells", joinColumns = @JoinColumn(name = "character_id"))
+	private Set<CharacterSpell> spells = new HashSet<>();
+
+	/** Saved and deleted with the character, in the order sent by the client. */
+	@Getter(AccessLevel.NONE)
+	@OneToMany(mappedBy = "character", cascade = CascadeType.ALL, orphanRemoval = true)
+	@OrderBy("position")
+	private List<CustomFeatureEntity> customFeatures = new ArrayList<>();
+
+	// ---------- combat state ----------
+
+	/** 0 ≤ hitDiceSpent ≤ level: lowered to the new level when the level goes down. */
+	@Setter
+	@Column(name = "hit_dice_spent", nullable = false)
+	private int hitDiceSpent;
+
+	@Setter
+	@Column(nullable = false)
+	private int exhaustion;
+
+	@Setter
+	@Column(name = "death_save_successes", nullable = false)
+	private int deathSaveSuccesses;
+
+	@Setter
+	@Column(name = "death_save_failures", nullable = false)
+	private int deathSaveFailures;
+
+	@Setter
+	@Column(nullable = false)
+	private boolean dead;
+
+	@Getter(AccessLevel.NONE)
+	@ElementCollection
+	@CollectionTable(name = "character_conditions", joinColumns = @JoinColumn(name = "character_id"))
+	@Enumerated(EnumType.STRING)
+	@Column(name = "condition", nullable = false)
+	private Set<Condition> conditions = new HashSet<>();
+
+	/** Catalog key of the spell the character is concentrating on; null if none. */
+	@Column(name = "concentration_spell")
+	private String concentrationSpell;
+
+	/**
+	 * Slots spent, one per level (index 0 = 1st level). Hibernate maps int[] to a PostgreSQL
+	 * integer[] by itself; JdbcTypeCode only makes the choice explicit. Arrays are mutable, so
+	 * Hibernate keeps a copy to compare at flush: an array with the same values is not dirty.
+	 * Outside the entity they are lists, so nobody can change them without a setter.
+	 */
+	@Getter(AccessLevel.NONE)
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(name = "spell_slots_used", nullable = false)
+	private int[] spellSlotsUsed = new int[SpellSlotRules.LEVELS];
+
+	/** Slots created with Flexible Casting (sorcerer), one per level; they go away with a long rest. */
+	@Getter(AccessLevel.NONE)
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(name = "extra_spell_slots", nullable = false)
+	private int[] extraSpellSlots = new int[SpellSlotRules.LEVELS];
+
+	@Setter
+	@Column(name = "pact_slots_used", nullable = false)
+	private int pactSlotsUsed;
 
 	/**
 	 * Optimistic lock: Hibernate adds "where version = ?" to every UPDATE and increments it.
@@ -178,6 +294,155 @@ public class CharacterEntity {
 	public void replaceSkillProficiencies(Collection<SkillKey> skills) {
 		skillProficiencies.clear();
 		skillProficiencies.addAll(skills);
+	}
+
+	public Set<SkillKey> getSkillExpertise() {
+		return Collections.unmodifiableSet(skillExpertise);
+	}
+
+	public void replaceSkillExpertise(Collection<SkillKey> skills) {
+		skillExpertise.clear();
+		skillExpertise.addAll(skills);
+	}
+
+	public Set<FeatureChoice> getFeatureChoices() {
+		return Collections.unmodifiableSet(featureChoices);
+	}
+
+	public void replaceFeatureChoices(Collection<FeatureChoice> choices) {
+		featureChoices.clear();
+		featureChoices.addAll(choices);
+	}
+
+	public Set<CharacterSpell> getSpells() {
+		return Collections.unmodifiableSet(spells);
+	}
+
+	public void replaceSpells(Collection<CharacterSpell> newSpells) {
+		spells.clear();
+		spells.addAll(newSpells);
+	}
+
+	public Set<Condition> getConditions() {
+		return Collections.unmodifiableSet(conditions);
+	}
+
+	/** Idempotent: adding a condition already active changes nothing. */
+	public void addCondition(Condition condition) {
+		conditions.add(condition);
+	}
+
+	/** Idempotent: removing a condition not active changes nothing. */
+	public void removeCondition(Condition condition) {
+		conditions.remove(condition);
+	}
+
+	public void startConcentration(String spellKey) {
+		concentrationSpell = spellKey;
+	}
+
+	public void endConcentration() {
+		concentrationSpell = null;
+	}
+
+	public List<Integer> getSpellSlotsUsed() {
+		return toList(spellSlotsUsed);
+	}
+
+	public void setSpellSlotsUsed(List<Integer> used) {
+		spellSlotsUsed = toArray(used);
+	}
+
+	public List<Integer> getExtraSpellSlots() {
+		return toList(extraSpellSlots);
+	}
+
+	public void setExtraSpellSlots(List<Integer> extra) {
+		extraSpellSlots = toArray(extra);
+	}
+
+	private static List<Integer> toList(int[] values) {
+		return Arrays.stream(values).boxed().toList();
+	}
+
+	private static int[] toArray(List<Integer> values) {
+		if (values.size() != SpellSlotRules.LEVELS) {
+			throw new IllegalArgumentException("Expected one value per spell level, got " + values.size());
+		}
+		return values.stream().mapToInt(Integer::intValue).toArray();
+	}
+
+	/** The fields that the combat rules read and change, as one value. */
+	public VitalState vitalState() {
+		return new VitalState(currentHp, temporaryHp, deathSaveSuccesses, deathSaveFailures, dead);
+	}
+
+	/**
+	 * Copies the state back. Hibernate compares each field with the value loaded: fields set to
+	 * the same value are not dirty, so an action that changes nothing does not increment the version.
+	 */
+	public void applyVitalState(VitalState state) {
+		currentHp = state.currentHp();
+		temporaryHp = state.temporaryHp();
+		deathSaveSuccesses = state.deathSaveSuccesses();
+		deathSaveFailures = state.deathSaveFailures();
+		dead = state.dead();
+	}
+
+	public List<AttackEntity> getAttacks() {
+		return Collections.unmodifiableList(attacks);
+	}
+
+	/** Removed attacks are deleted (orphanRemoval); positions follow the order of the list. */
+	public void replaceAttacks(List<AttackEntity> newAttacks) {
+		attacks.clear();
+		for (int i = 0; i < newAttacks.size(); i++) {
+			AttackEntity attack = newAttacks.get(i);
+			attack.setCharacter(this);
+			attack.setPosition(i);
+			attacks.add(attack);
+		}
+	}
+
+	public List<CustomFeatureEntity> getCustomFeatures() {
+		return Collections.unmodifiableList(customFeatures);
+	}
+
+	/** Recharges the features with one of the given rests (spent uses back to 0); true if any changed. */
+	public boolean rechargeCustomFeatures(Set<Recharge> rests) {
+		boolean changed = false;
+		for (CustomFeatureEntity feature : customFeatures) {
+			changed |= feature.recharge(rests);
+		}
+		return changed;
+	}
+
+	/**
+	 * Marks the character as changed when only a child entity changed (e.g. the spent uses of a
+	 * custom feature). Hibernate checks the version of the character only for its own columns:
+	 * without this the character would not be updated, and version and updatedAt would stay the
+	 * same. Setting updatedAt makes it dirty; @UpdateTimestamp then writes the real time.
+	 */
+	public void touch() {
+		updatedAt = Instant.now();
+	}
+
+	public Optional<CustomFeatureEntity> findCustomFeature(UUID featureId) {
+		return customFeatures.stream().filter(feature -> featureId.equals(feature.getId())).findFirst();
+	}
+
+	/**
+	 * The list may contain features already in this character (edited in place, so they keep id
+	 * and spent uses) and new ones; features left out are deleted (orphanRemoval).
+	 */
+	public void replaceCustomFeatures(List<CustomFeatureEntity> features) {
+		customFeatures.clear();
+		for (int i = 0; i < features.size(); i++) {
+			CustomFeatureEntity feature = features.get(i);
+			feature.setCharacter(this);
+			feature.setPosition(i);
+			customFeatures.add(feature);
+		}
 	}
 
 	public List<InventoryItemEntity> getInventory() {

@@ -9,13 +9,19 @@ import it.lorenzoscarpa.dnd.campaign.JoinConflictException;
 import it.lorenzoscarpa.dnd.campaign.JoinNotAllowedException;
 import it.lorenzoscarpa.dnd.character.CharacterNotFoundException;
 import it.lorenzoscarpa.dnd.character.CharacterVersionConflictException;
-import it.lorenzoscarpa.dnd.character.CurrentHpExceedsMaxHpException;
+import it.lorenzoscarpa.dnd.character.CustomFeatureNotFoundException;
+import it.lorenzoscarpa.dnd.character.InvalidCharacterException;
+import it.lorenzoscarpa.dnd.character.RuleViolationException;
+import it.lorenzoscarpa.dnd.srd.SrdNotFoundException;
 import it.lorenzoscarpa.dnd.user.UserNotFoundException;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -29,6 +35,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
@@ -77,16 +84,46 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 				request);
 	}
 
+	/**
+	 * Path parameter that cannot be converted: an id that is not a UUID, a condition that is not in
+	 * the enum. The contract wants the field list here too, as for the body.
+	 */
+	@Override
+	protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException ex, HttpHeaders headers,
+			HttpStatusCode status, WebRequest request) {
+		String field = ex instanceof MethodArgumentTypeMismatchException mismatch
+				? mismatch.getName()
+				: ex.getPropertyName();
+		List<InvalidField> errors = field == null ? List.of() : List.of(new InvalidField(field, "Invalid value"));
+		return handleExceptionInternal(ex, validationProblem("Invalid request parameter", errors), headers, status,
+				request);
+	}
+
+	/**
+	 * Constraints on path and query parameters (@Pattern on an SRD key, @Max on a level). The
+	 * generated interfaces have @Validated: Spring wraps the controller in a proxy that checks them
+	 * before the method runs and throws ConstraintViolationException. The property path is
+	 * "method.parameter": the last node is the parameter, named as in the URL.
+	 */
+	@ExceptionHandler(ConstraintViolationException.class)
+	ResponseEntity<ProblemDetail> handleConstraintViolation(ConstraintViolationException ex) {
+		List<InvalidField> errors = ex.getConstraintViolations().stream()
+				.map(violation -> new InvalidField(lastNode(violation.getPropertyPath()), violation.getMessage()))
+				.sorted(Comparator.comparing(InvalidField::field))
+				.toList();
+		return respond(validationProblem("Invalid request parameter", errors));
+	}
+
 	@ExceptionHandler(PasswordTooLongException.class)
 	ResponseEntity<ProblemDetail> handlePasswordTooLong(PasswordTooLongException ex) {
 		return respond(validationProblem("Request validation failed",
 				List.of(new InvalidField("password", ex.getMessage()))));
 	}
 
-	@ExceptionHandler(CurrentHpExceedsMaxHpException.class)
-	ResponseEntity<ProblemDetail> handleCurrentHpExceedsMaxHp(CurrentHpExceedsMaxHpException ex) {
-		return respond(validationProblem("Request validation failed",
-				List.of(new InvalidField("currentHp", ex.getMessage()))));
+	/** Rules across fields of the character: same response as the generated validation. */
+	@ExceptionHandler(InvalidCharacterException.class)
+	ResponseEntity<ProblemDetail> handleInvalidCharacter(InvalidCharacterException ex) {
+		return respond(validationProblem("Request validation failed", ex.getErrors()));
 	}
 
 	// ---------- 401 / 403 ----------
@@ -118,9 +155,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	// ---------- 404 ----------
 
-	/** Same response whether the character does not exist or the user may not read it. */
-	@ExceptionHandler(CharacterNotFoundException.class)
-	ResponseEntity<ProblemDetail> handleCharacterNotFound(CharacterNotFoundException ex) {
+	/**
+	 * Same response whether the character does not exist or the user may not read it. A custom
+	 * feature of another character is just not found: the user can read the character anyway.
+	 */
+	@ExceptionHandler({ CharacterNotFoundException.class, CustomFeatureNotFoundException.class })
+	ResponseEntity<ProblemDetail> handleCharacterNotFound(RuntimeException ex) {
+		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage()));
+	}
+
+	@ExceptionHandler(SrdNotFoundException.class)
+	ResponseEntity<ProblemDetail> handleSrdNotFound(SrdNotFoundException ex) {
 		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage()));
 	}
 
@@ -156,6 +201,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage()));
 	}
 
+	/** The state of the character does not allow the combat action (e.g. healing a dead character). */
+	@ExceptionHandler(RuleViolationException.class)
+	ResponseEntity<ProblemDetail> handleRuleViolation(RuleViolationException ex) {
+		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage()));
+	}
+
 	// ---------- 500 ----------
 
 	/** Last resort: log the cause, but never send internal details to the client. */
@@ -175,6 +226,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static ResponseEntity<ProblemDetail> respond(ProblemDetail problem) {
 		return ResponseEntity.status(problem.getStatus()).body(problem);
+	}
+
+	private static String lastNode(Path path) {
+		String name = "";
+		for (Path.Node node : path) {
+			name = node.getName();
+		}
+		return name;
 	}
 
 	/** Jackson path → "abilityScores.STR" or "inventory[0].name". */

@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -142,12 +143,113 @@ class CharacterIntegrationTest {
 
 	/** Not stopped by the generated validation: the mapper would fail with a 500. */
 	@ParameterizedTest
-	@ValueSource(strings = { "inventory", "skillProficiencies", "savingThrowProficiencies" })
+	@ValueSource(strings = { "inventory", "skillProficiencies", "savingThrowProficiencies", "skillExpertise",
+			"featureChoices", "attacks", "spells", "customFeatures" })
 	void nullInsideAListReturns400(String field) throws Exception {
 		perform(json(post("/characters"), createBody("\"%s\": [null]".formatted(field))), owner)
 				.andExpect(status().isBadRequest())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
 				.andExpect(jsonPath("$.errors[0].field").value(startsWith(field)));
+	}
+
+	/** The combat sheet fields through JSON: names, enum codes and nulls as in api.yaml. */
+	@Test
+	void combatSheetFieldsGoThroughJson() throws Exception {
+		String body = """
+				{
+				  "name": "Kriv", "race": "DRAGONBORN", "draconicAncestry": "RED", "characterClass": "FIGHTER",
+				  "subclass": "CUSTOM", "customSubclassName": "Eldritch Knight", "level": 3,
+				  "alignment": "LAWFUL_NEUTRAL",
+				  "abilityScores": { "STR": 16, "DEX": 14, "CON": 12, "INT": 10, "WIS": 8, "CHA": 6 },
+				  "armorClass": 18, "armorWorn": "HEAVY", "shieldEquipped": true, "maxHp": 28,
+				  "attacks": [{ "name": "Longsword", "kind": "MELEE", "ability": "STR", "proficient": true,
+				                "damageDiceCount": 1, "damageDie": "D8", "versatileDie": "D10",
+				                "damageType": "SLASHING", "properties": ["VERSATILE"] }],
+				  "customFeatures": [{ "name": "Weapon Bond", "actionCost": "BONUS_ACTION" }]
+				}
+				""";
+
+		perform(json(post("/characters"), body), owner)
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.draconicAncestry").value("RED"))
+				.andExpect(jsonPath("$", hasKey("subrace")))
+				.andExpect(jsonPath("$.subrace").value(nullValue()))
+				.andExpect(jsonPath("$.subclass").value("CUSTOM"))
+				.andExpect(jsonPath("$.customSubclassName").value("Eldritch Knight"))
+				.andExpect(jsonPath("$.attacks[0].versatileDie").value("D10"))
+				.andExpect(jsonPath("$.attacks[0]", hasKey("normalRange")))
+				.andExpect(jsonPath("$.customFeatures[0]", hasKey("maxUses")))
+				.andExpect(jsonPath("$.customFeatures[0].usesSpent").value(0))
+				.andExpect(jsonPath("$.deathSaves.successes").value(0))
+				.andExpect(jsonPath("$.vitalStatus").value("CONSCIOUS"))
+				.andExpect(jsonPath("$.hitDie").value("D10"))
+				.andExpect(jsonPath("$", hasKey("spellcasting")))
+				.andExpect(jsonPath("$", hasKey("pactMagic")))
+				.andExpect(jsonPath("$", hasKey("concentration")))
+				.andExpect(jsonPath("$.defenses.resistances").value(contains("FIRE")))
+				.andExpect(jsonPath("$.attackOptions[*].name").value(contains("Longsword", "Unarmed Strike")))
+				.andExpect(jsonPath("$.attackOptions[0].versatileDamage.die").value("D10"))
+				.andExpect(jsonPath("$.attackOptions[1]", hasKey("attackId")))
+				.andExpect(jsonPath("$.attackOptions[1].attackId").value(nullValue()))
+				.andExpect(jsonPath("$.attackOptions[1].damage.die").value(nullValue()));
+	}
+
+	/** Level 1 fighter: no subclass yet, and no expertise at all. */
+	@Test
+	void rulesAcrossFieldsReturn400WithEveryInvalidField() throws Exception {
+		String extra = """
+				"subclass": "CHAMPION", "customSubclassName": "Nope", "skillExpertise": ["ATHLETICS"]""";
+
+		perform(json(post("/characters"), createBody(extra)), owner)
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.errors[*].field")
+						.value(contains("customSubclassName", "skillExpertise", "subclass")));
+	}
+
+	/** References to the SRD catalog through JSON: names and computed fields of api.yaml. */
+	@Test
+	void srdReferencesGoThroughJson() throws Exception {
+		String body = """
+				{
+				  "name": "Vex", "race": "TIEFLING", "characterClass": "WARLOCK", "subclass": "FIEND", "level": 3,
+				  "alignment": "CHAOTIC_NEUTRAL",
+				  "abilityScores": { "STR": 8, "DEX": 14, "CON": 14, "INT": 12, "WIS": 10, "CHA": 16 },
+				  "armorClass": 12, "maxHp": 20,
+				  "featureChoices": [{ "feature": "pact-boon", "option": "pact-of-the-tome" }],
+				  "spells": [{ "spell": "burning-hands", "prepared": true }, { "spell": "eldritch-blast" }],
+				  "attacks": [{ "name": "Dagger", "kind": "MELEE", "ability": "DEX", "proficient": true,
+				                "damageDiceCount": 1, "damageDie": "D4", "damageType": "PIERCING",
+				                "srdWeapon": "dagger" }]
+				}
+				""";
+
+		perform(json(post("/characters"), body), owner)
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.featureChoices[0].feature").value("pact-boon"))
+				.andExpect(jsonPath("$.featureChoices[0].option").value("pact-of-the-tome"))
+				.andExpect(jsonPath("$.spells[*].spell").value(contains("eldritch-blast", "burning-hands")))
+				.andExpect(jsonPath("$.spells[1].name").value("Burning Hands"))
+				.andExpect(jsonPath("$.spells[1].level").value(1))
+				.andExpect(jsonPath("$.spells[1].prepared").value(false)) // warlocks do not prepare
+				.andExpect(jsonPath("$.spells[1].alwaysPrepared").value(false))
+				.andExpect(jsonPath("$.attacks[0].srdWeapon").value("dagger"));
+	}
+
+	@Test
+	void invalidSrdReferencesReturn400WithTheirIndex() throws Exception {
+		String extra = """
+				"featureChoices": [{ "feature": "fighter-fighting-style", "option": "pact-of-the-tome" }],
+				"spells": [{ "spell": "light" }],
+				"attacks": [{ "name": "Vorpal", "kind": "MELEE", "ability": "STR", "proficient": true,
+				              "damageDiceCount": 1, "damageDie": "D8", "damageType": "SLASHING",
+				              "srdWeapon": "vorpal-sword" }]""";
+
+		perform(json(post("/characters"), createBody(extra)), owner)
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.errors[*].field")
+						.value(contains("attacks[0].srdWeapon", "featureChoices[0].option", "spells")));
 	}
 
 	@Test
@@ -171,7 +273,7 @@ class CharacterIntegrationTest {
 	private static String createBody(String extraMember) {
 		return """
 				{
-				  "name": "Thorin", "race": "DWARF", "characterClass": "FIGHTER", "alignment": "LAWFUL_GOOD",
+				  "name": "Thorin", "race": "DWARF", "subrace": "HILL_DWARF", "characterClass": "FIGHTER", "alignment": "LAWFUL_GOOD",
 				  "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
 				  "armorClass": 16, "maxHp": 12, %s
 				}
@@ -181,10 +283,11 @@ class CharacterIntegrationTest {
 	private ResultActions update(String id, int version, UUID user) throws Exception {
 		return perform(json(put("/characters/{id}", id), """
 				{
-				  "name": "Lia", "race": "ELF", "characterClass": "WIZARD", "level": 2,
+				  "name": "Lia", "race": "ELF", "subrace": "HIGH_ELF", "characterClass": "WIZARD", "level": 2,
 				  "alignment": "CHAOTIC_GOOD",
 				  "abilityScores": { "STR": 8, "DEX": 14, "CON": 12, "INT": 16, "WIS": 12, "CHA": 10 },
 				  "savingThrowProficiencies": [], "skillProficiencies": [], "armorClass": 12, "speed": 30,
+				  "skillExpertise": [], "featureChoices": [], "armorWorn": "NONE", "shieldEquipped": false, "attacks": [], "spells": [], "customFeatures": [],
 				  "maxHp": 14, "currentHp": 10, "temporaryHp": 0, "inventory": [], "version": %d
 				}
 				""".formatted(version)), user);

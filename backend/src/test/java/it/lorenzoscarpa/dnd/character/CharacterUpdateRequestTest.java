@@ -33,18 +33,26 @@ class CharacterUpdateRequestTest {
 			{
 			  "name": "Thorin",
 			  "race": "DWARF",
+			  "subrace": "HILL_DWARF",
 			  "characterClass": "FIGHTER",
 			  "level": 1,
 			  "alignment": "LAWFUL_GOOD",
 			  "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
 			  "savingThrowProficiencies": [],
 			  "skillProficiencies": [],
+			  "skillExpertise": [],
+			  "featureChoices": [],
 			  "armorClass": 16,
+			  "armorWorn": "NONE",
+			  "shieldEquipped": false,
 			  "speed": 25,
 			  "maxHp": 12,
 			  "currentHp": 12,
 			  "temporaryHp": 0,
 			  "inventory": [],
+			  "attacks": [],
+			  "spells": [],
+			  "customFeatures": [],
 			  "version": 0
 			}
 			""";
@@ -75,8 +83,9 @@ class CharacterUpdateRequestTest {
 	@ParameterizedTest
 	@ValueSource(strings = {
 			"name", "race", "characterClass", "level", "alignment", "abilityScores",
-			"savingThrowProficiencies", "skillProficiencies", "armorClass", "speed",
-			"maxHp", "currentHp", "temporaryHp", "inventory", "version" })
+			"savingThrowProficiencies", "skillProficiencies", "skillExpertise", "featureChoices", "armorClass",
+			"armorWorn", "shieldEquipped", "speed", "maxHp", "currentHp", "temporaryHp", "inventory", "attacks",
+			"spells", "customFeatures", "version" })
 	void omittedRequiredFieldIsInvalid(String field) {
 		ObjectNode request = validRequest();
 		request.remove(field);

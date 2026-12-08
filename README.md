@@ -5,13 +5,14 @@ e condividerle all'interno di campagne gestite da un Master (DM).
 
 ## Stato del progetto
 
-| Parte | Stato |
-| --- | --- |
-| Modello di dominio e contratto API | completati (`docs/`) |
-| Backend: autenticazione (registrazione, login JWT, profilo) | completato |
-| Backend: personaggi (schede, valori calcolati, permessi) | completato |
-| Backend: campagne (inviti, partecipanti, permessi) | completato |
-| Frontend Angular | non ancora iniziato |
+| Parte                                                           | Stato                |
+| --------------------------------------------------------------- | -------------------- |
+| Modello di dominio e contratto API                              | completati (`docs/`) |
+| Backend: autenticazione (registrazione, login JWT, profilo)     | completato           |
+| Backend: personaggi (schede, valori calcolati, permessi)        | completato           |
+| Backend: campagne (inviti, partecipanti, permessi)              | completato           |
+| Assistente al combattimento (turno, danni, incantesimi, riposi) | in progettazione     |
+| Frontend Angular                                                | non ancora iniziato  |
 
 ## Stack
 
@@ -99,4 +100,19 @@ Docker deve essere attivo: i test di integrazione usano un PostgreSQL temporaneo
 
 ## Licenza
 
-[CC0 1.0 Universal](LICENSE). I contenuti di gioco seguono l'SRD 5.1 di Dungeons & Dragons.
+Il codice e la documentazione del progetto sono rilasciati con licenza
+[CC0 1.0 Universal](LICENSE).
+
+Sono esclusi i dati di gioco tratti dall'SRD 5.1 (incantesimi, privilegi, tabelle, armi), che
+restano sotto le licenze originali:
+
+- **SRD 5.1**:
+  Questo lavoro include materiale del System Reference Document 5.1 (“SRD 5.1”) di Wizards of the Coast LLC disponibile al sito
+  <https://dnd.wizards.com/it/resources/systems-reference-document>.
+  L’SRD 5.1 è concesso in licenza sotto l’Attribuzione 4.0 Internazionale di Creative Commons disponibile al sito
+  <https://creativecommons.org/licenses/by/4.0/legalcode.it>.
+
+- **Dataset 5e-database**: i dati SRD sono importati da
+  [5e-bits/5e-srd-api](https://github.com/5e-bits/5e-srd-api), Copyright (c) 2018-2020
+  Adrian Padua, Christopher Ward, licenza MIT. Il testo completo della licenza viene incluso con i
+  dati al momento dell'importazione.

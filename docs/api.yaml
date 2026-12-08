@@ -23,6 +23,10 @@ tags:
   - name: Users
   - name: Characters
   - name: Campaigns
+  - name: Combat
+    description: Azioni di combattimento e riposi sullo stato salvato del personaggio.
+  - name: Srd
+    description: Dati di riferimento SRD 5.1 in sola lettura (testi in inglese).
 
 security:
   - bearerAuth: []
@@ -168,10 +172,17 @@ paths:
       operationId: updateCharacter
       summary: Aggiorna un personaggio
       description: |
-        Sostituisce per intero i campi modificabili, compreso l'inventario. Solo il
-        proprietario può farlo. Il campo `version` deve coincidere con quello
-        attuale, altrimenti la richiesta viene rifiutata con `409` (blocco ottimistico).
-        Cambiare `level` non modifica `maxHp`.
+        Sostituisce per intero i campi modificabili, compresi inventario, attacchi,
+        incantesimi e privilegi personalizzati. Solo il proprietario può farlo. Il campo
+        `version` deve coincidere con quello attuale, altrimenti la richiesta viene
+        rifiutata con `409` (blocco ottimistico). Cambiare `level` non modifica `maxHp`.
+
+        Lo stato di combattimento (dadi vita, slot, risorse, condizioni…) non si modifica
+        qui ma con le azioni di combattimento e di riposo. Se un cambio (livello, classe,
+        caratteristiche) rende non validi sottoclasse, maestria, scelte o incantesimi, la
+        richiesta viene rifiutata con `400` finché il client non li corregge; slot, risorse
+        e usi spesi oltre il nuovo massimo vengono riportati al massimo.
+        `currentHp` deve essere ≤ PF massimi effettivi (dimezzati con indebolimento ≥ 4).
       requestBody:
         required: true
         content:
@@ -204,8 +215,9 @@ paths:
       operationId: deleteCharacter
       summary: Elimina un personaggio
       description: |
-        Solo il proprietario può farlo. Elimina anche l'inventario e rimuove il
-        personaggio dalla sua campagna.
+        Solo il proprietario può farlo. Elimina anche inventario, attacchi, incantesimi,
+        privilegi personalizzati e stato di combattimento, e rimuove il personaggio dalla
+        sua campagna.
       responses:
         "204":
           description: Personaggio eliminato.
@@ -223,6 +235,509 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+
+  # ---------- Combattimento e riposi ----------
+  # Regole comuni (vedi docs/decisions.md):
+  # - solo il proprietario: chi può leggere la scheda riceve 403, gli altri 404;
+  # - niente `version` nella richiesta: il backend blocca la riga del personaggio
+  #   (SELECT … FOR UPDATE) e incrementa `version`;
+  # - la risposta è la scheda aggiornata; se lo stato del personaggio non consente
+  #   l'azione (es. morto, slot esauriti) → 422.
+
+  /characters/{id}/damage:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    post:
+      tags: [Combat]
+      operationId: takeDamage
+      summary: Applica danni al personaggio
+      description: |
+        Ordine: immunità (danno 0), resistenza (metà, per difetto) o vulnerabilità (doppio),
+        poi PF temporanei, poi PF. Tiri salvezza, Eludere e Schivata prodigiosa li applica il
+        client alla quantità inviata.
+
+        Regole dei 0 PF: se scende a 0 PF e il danno che resta è ≥ PF massimi effettivi
+        muore (danno massiccio), altrimenti è privo di sensi e la concentrazione termina. Già a
+        0 PF, ogni danno è un fallimento dei tiri contro la morte (due se critico) e un danno
+        ≥ PF massimi effettivi lo uccide. Con `useRelentlessEndurance` e il privilegio
+        disponibile (mezzorco), resta a 1 PF invece di scendere a 0, salvo danno massiccio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DamageRequest"
+      responses:
+        "200":
+          description: Danni applicati.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DamageResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /characters/{id}/healing:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    post:
+      tags: [Combat]
+      operationId: heal
+      summary: Cura il personaggio
+      description: |
+        I PF non superano i PF massimi effettivi. Una cura a 0 PF fa riprendere coscienza e
+        azzera i tiri contro la morte. Un personaggio morto non si cura (`422`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HealingRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /characters/{id}/temporary-hp:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    put:
+      tags: [Combat]
+      operationId: setTemporaryHp
+      summary: Imposta i PF temporanei
+      description: |
+        I PF temporanei non si sommano: il client chiama questo endpoint solo se l'utente
+        sceglie i nuovi al posto dei vecchi. Non consentito a un personaggio morto (`422`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TemporaryHpRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /characters/{id}/death-saves:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    post:
+      tags: [Combat]
+      operationId: rollDeathSave
+      summary: Registra un tiro contro la morte
+      description: |
+        Solo con stato vitale UNCONSCIOUS (`422` altrimenti). 10 o più: successo; meno di 10:
+        fallimento; 1 naturale: due fallimenti; 20 naturale: torna a 1 PF e riprende
+        coscienza. 3 successi: STABLE; 3 fallimenti: DEAD.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeathSaveRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /characters/{id}/stabilize:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    post:
+      tags: [Combat]
+      operationId: stabilize
+      summary: Stabilizza il personaggio (es. prova di Medicina di un alleato)
+      description: Solo con stato vitale UNCONSCIOUS (`422` altrimenti). Resta a 0 PF.
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /characters/{id}/revive:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    post:
+      tags: [Combat]
+      operationId: revive
+      summary: Riporta in vita il personaggio (es. con un incantesimo)
+      description: |
+        Solo con stato vitale DEAD. Torna a 1 PF, tiri contro la morte azzerati. Se è morto
+        per indebolimento 6, l'utente deve prima ridurre l'indebolimento (`422` altrimenti).
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /characters/{id}/exhaustion:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    put:
+      tags: [Combat]
+      operationId: setExhaustion
+      summary: Imposta il livello di indebolimento
+      description: |
+        Consentito anche a un personaggio morto. Il livello 6 lo uccide. Se il livello 4 o
+        più dimezza i PF massimi effettivi, i PF attuali vengono riportati al nuovo massimo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExhaustionRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /characters/{id}/conditions/{condition}:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+      - $ref: "#/components/parameters/ConditionParam"
+    put:
+      tags: [Combat]
+      operationId: addCondition
+      summary: Attiva una condizione
+      description: |
+        Idempotente. Incapacitato, paralizzato, pietrificato, stordito e privo di sensi
+        terminano la concentrazione.
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Combat]
+      operationId: removeCondition
+      summary: Disattiva una condizione
+      description: Idempotente.
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /characters/{id}/concentration:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    delete:
+      tags: [Combat]
+      operationId: endConcentration
+      summary: Termina la concentrazione
+      description: |
+        Idempotente. Usato ad esempio quando fallisce il TS su Costituzione. La
+        concentrazione inizia lanciando un incantesimo a concentrazione.
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /characters/{id}/spell-casts:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    post:
+      tags: [Combat]
+      operationId: castSpell
+      summary: Lancia un incantesimo
+      description: |
+        Controlla che l'incantesimo sia tra quelli del personaggio (preparato, se la classe
+        prepara) e consuma la risorsa indicata da `method`. Un incantesimo a concentrazione
+        termina la concentrazione precedente e inizia la nuova. Restituisce anche i valori
+        per tirare danni o cure al livello scelto; gli effetti sui bersagli non vengono
+        applicati. `422` se manca lo slot, il metodo non è ammesso (es. RITUAL per un
+        incantesimo non rituale) o il personaggio non può agire (privo di sensi o morto).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpellCastRequest"
+      responses:
+        "200":
+          description: Incantesimo lanciato.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpellCastResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /characters/{id}/custom-features/{featureId}/uses-spent:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+      - name: featureId
+        in: path
+        required: true
+        description: Id del privilegio personalizzato.
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Combat]
+      operationId: setCustomFeatureUsesSpent
+      summary: Imposta gli usi spesi di un privilegio personalizzato
+      description: |
+        Serve sia per usare il privilegio (usi + 1) sia per azzerarlo a mano. `422` se il
+        privilegio non ha `maxUses` o il valore lo supera; `404` se il privilegio non
+        appartiene al personaggio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsesSpentRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /characters/{id}/short-rest:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    post:
+      tags: [Combat]
+      operationId: shortRest
+      summary: Riposo breve
+      description: |
+        Per ogni dado vita speso recupera il risultato più il modificatore di Costituzione,
+        minimo 0 per dado. Recupera slot del patto, risorse e privilegi personalizzati con
+        recupero breve. `slotRecovery` applica Recupero arcano (mago) o Recupero naturale
+        (druido del Circolo della Terra): una volta per riposo lungo, entro il limite del
+        privilegio. `422` se il personaggio è morto, se i dadi vita non bastano o se il
+        recupero di slot non è consentito.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShortRestRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /characters/{id}/long-rest:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    post:
+      tags: [Combat]
+      operationId: longRest
+      summary: Riposo lungo
+      description: |
+        Richiede almeno 1 PF (`422` altrimenti). PF al massimo effettivo (calcolato dopo la
+        riduzione dell'indebolimento), PF temporanei a 0, recupero di dadi vita pari a metà
+        del livello (minimo 1), tutti gli slot, le risorse e i privilegi personalizzati con
+        recupero breve o lungo; slot extra azzerati; indebolimento − 1; tiri contro la morte
+        azzerati; fine della concentrazione e degli effetti attivi.
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  # ---------- Dati di riferimento SRD (sola lettura, tutti gli utenti autenticati) ----------
+  /srd/spells:
+    get:
+      tags: [Srd]
+      operationId: listSpells
+      summary: Elenca gli incantesimi SRD
+      description: Ordinati per livello e nome. Senza filtri restituisce tutto il catalogo.
+      parameters:
+        - name: characterClass
+          in: query
+          description: Solo gli incantesimi della lista di questa classe.
+          schema:
+            $ref: "#/components/schemas/CharacterClass"
+        - name: level
+          in: query
+          description: Solo gli incantesimi di questo livello (0 = trucchetti).
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 9
+      responses:
+        "200":
+          description: Elenco degli incantesimi.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SpellSummary"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /srd/spells/{key}:
+    parameters:
+      - $ref: "#/components/parameters/SrdKeyParam"
+    get:
+      tags: [Srd]
+      operationId: getSpell
+      summary: Dettaglio di un incantesimo SRD
+      responses:
+        "200":
+          description: Incantesimo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Spell"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /srd/weapons:
+    get:
+      tags: [Srd]
+      operationId: listWeapons
+      summary: Elenca le armi SRD
+      description: Ordinate per nome. Servono a precompilare gli attacchi.
+      responses:
+        "200":
+          description: Elenco delle armi.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Weapon"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /srd/features:
+    get:
+      tags: [Srd]
+      operationId: listFeatures
+      summary: Elenca i privilegi SRD di una classe
+      description: |
+        Privilegi della classe e della sua sottoclasse SRD, ordinati per livello e nome. Per i
+        privilegi con scelte (`choice`) elenca le opzioni da usare in `featureChoices`.
+      parameters:
+        - name: characterClass
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/CharacterClass"
+      responses:
+        "200":
+          description: Elenco dei privilegi.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Feature"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   /campaigns:
     get:
@@ -457,8 +972,33 @@ components:
       schema:
         type: string
         format: uuid
+    ConditionParam:
+      name: condition
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Condition"
+    SrdKeyParam:
+      name: key
+      in: path
+      required: true
+      description: Chiave dell'elemento SRD.
+      schema:
+        $ref: "#/components/schemas/SrdKey"
 
   responses:
+    CharacterUpdated:
+      description: Azione applicata; scheda aggiornata (con `version` incrementata).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CharacterSheet"
+    RuleViolation:
+      description: Lo stato del personaggio non consente l'azione (es. morto, slot esauriti).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
     ValidationError:
       description: Richiesta non valida (formato o vincoli di validazione).
       content:
@@ -529,7 +1069,7 @@ components:
     # ---------- Enum ----------
     Race:
       type: string
-      description: Razze base SRD 5.1 (senza sottorazze).
+      description: Razze base SRD 5.1; la sottorazza è nel campo `subrace`.
       enum:
         [
           DRAGONBORN,
@@ -607,6 +1147,144 @@ components:
         - SLEIGHT_OF_HAND
         - STEALTH
         - SURVIVAL
+
+    Subrace:
+      type: string
+      description: |
+        Sottorazze SRD 5.1. Ciascuna appartiene a una razza:
+        HILL_DWARF → DWARF · HIGH_ELF → ELF · LIGHTFOOT_HALFLING → HALFLING · ROCK_GNOME → GNOME.
+      enum: [HILL_DWARF, HIGH_ELF, LIGHTFOOT_HALFLING, ROCK_GNOME]
+
+    DraconicAncestry:
+      type: string
+      description: |
+        Discendenza draconica (solo DRAGONBORN). Decide tipo di danno del Soffio e resistenza:
+        BLACK, COPPER: ACID · BLUE, BRONZE: LIGHTNING · BRASS, GOLD, RED: FIRE ·
+        GREEN: POISON · SILVER, WHITE: COLD.
+      enum: [BLACK, BLUE, BRASS, BRONZE, COPPER, GOLD, GREEN, RED, SILVER, WHITE]
+
+    Subclass:
+      type: string
+      description: |
+        Le 12 sottoclassi SRD 5.1, una per classe, più CUSTOM (valida per tutte le classi,
+        nessun effetto automatico, nome in `customSubclassName`):
+        BERSERKER → BARBARIAN · LORE → BARD · LIFE → CLERIC · LAND → DRUID ·
+        CHAMPION → FIGHTER · OPEN_HAND → MONK · DEVOTION → PALADIN · HUNTER → RANGER ·
+        THIEF → ROGUE · DRACONIC → SORCERER · FIEND → WARLOCK · EVOCATION → WIZARD.
+      enum:
+        - BERSERKER
+        - LORE
+        - LIFE
+        - LAND
+        - CHAMPION
+        - OPEN_HAND
+        - DEVOTION
+        - HUNTER
+        - THIEF
+        - DRACONIC
+        - FIEND
+        - EVOCATION
+        - CUSTOM
+
+    ArmorCategory:
+      type: string
+      description: Categoria dell'armatura indossata; serve solo alle condizioni dei privilegi.
+      enum: [NONE, LIGHT, MEDIUM, HEAVY]
+
+    DamageType:
+      type: string
+      description: I 13 tipi di danno SRD 5.1.
+      enum:
+        - ACID
+        - BLUDGEONING
+        - COLD
+        - FIRE
+        - FORCE
+        - LIGHTNING
+        - NECROTIC
+        - PIERCING
+        - POISON
+        - PSYCHIC
+        - RADIANT
+        - SLASHING
+        - THUNDER
+
+    Die:
+      type: string
+      enum: [D4, D6, D8, D10, D12]
+
+    AttackKind:
+      type: string
+      enum: [MELEE, RANGED]
+
+    WeaponProperty:
+      type: string
+      description: Proprietà delle armi SRD 5.1.
+      enum:
+        - AMMUNITION
+        - FINESSE
+        - HEAVY
+        - LIGHT
+        - LOADING
+        - REACH
+        - SPECIAL
+        - THROWN
+        - TWO_HANDED
+        - VERSATILE
+
+    ActionCost:
+      type: string
+      enum: [ACTION, BONUS_ACTION, REACTION, FREE, PASSIVE]
+
+    Recharge:
+      type: string
+      description: |
+        Quando si recuperano gli usi. NONE = non si recuperano con i riposi (l'utente li
+        azzera a mano, vedi `setCustomFeatureUsesSpent`).
+      enum: [SHORT_REST, LONG_REST, NONE]
+
+    SrdKey:
+      type: string
+      description: |
+        Chiave di un elemento del catalogo SRD (incantesimo, arma, privilegio, opzione),
+        nel formato del dataset importato, es. `fire-bolt`.
+      pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+      maxLength: 100
+
+    Condition:
+      type: string
+      description: Le 14 condizioni SRD 5.1 (l'indebolimento è un campo a parte).
+      enum:
+        - BLINDED
+        - CHARMED
+        - DEAFENED
+        - FRIGHTENED
+        - GRAPPLED
+        - INCAPACITATED
+        - INVISIBLE
+        - PARALYZED
+        - PETRIFIED
+        - POISONED
+        - PRONE
+        - RESTRAINED
+        - STUNNED
+        - UNCONSCIOUS
+
+    VitalStatus:
+      type: string
+      description: |
+        CONSCIOUS: PF > 0 · UNCONSCIOUS: 0 PF, tiri contro la morte in corso ·
+        STABLE: 0 PF, stabile · DEAD: morto.
+      enum: [CONSCIOUS, UNCONSCIOUS, STABLE, DEAD]
+
+    CatalogKey:
+      type: string
+      description: |
+        Chiave di una risorsa o di un effetto attivo dei privilegi automatizzati (es. `RAGE`,
+        `KI`, `SECOND_WIND`). L'elenco dei valori si definisce in domain.md con i privilegi
+        automatizzati; nuove chiavi non cambiano il contratto.
+      pattern: "^[A-Z0-9]+(_[A-Z0-9]+)*$"
+      maxLength: 50
 
     # ---------- Auth / Utente ----------
     RegisterRequest:
@@ -712,6 +1390,239 @@ components:
           type: [string, "null"]
       required: [id, name, quantity, notes]
 
+    AttackRequest:
+      type: object
+      description: |
+        Attacco con un'arma definito dall'utente. Il colpo senz'armi non si invia: lo calcola
+        il backend. Vincoli validati dal backend (`400`): `versatileDie` solo con la proprietà
+        VERSATILE; `longRange` solo insieme a `normalRange` e ≥ `normalRange`; `srdWeapon`
+        deve esistere nel catalogo.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        kind:
+          $ref: "#/components/schemas/AttackKind"
+        ability:
+          $ref: "#/components/schemas/AbilityKey"
+        proficient:
+          type: boolean
+        damageDiceCount:
+          type: integer
+          minimum: 1
+          maximum: 20
+        damageDie:
+          $ref: "#/components/schemas/Die"
+        versatileDie:
+          $ref: "#/components/schemas/Die"
+        damageType:
+          $ref: "#/components/schemas/DamageType"
+        magicBonus:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: Si somma a colpire e ai danni. Default 0.
+        properties:
+          type: array
+          items:
+            $ref: "#/components/schemas/WeaponProperty"
+          uniqueItems: true
+          description: Default vuoto.
+        normalRange:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          description: Gittata normale in ft.
+        longRange:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          description: Gittata lunga in ft.
+        srdWeapon:
+          allOf:
+            - $ref: "#/components/schemas/SrdKey"
+          description: Arma SRD da cui l'attacco è stato precompilato; solo provenienza.
+        notes:
+          type: string
+          maxLength: 500
+      required: [name, kind, ability, proficient, damageDiceCount, damageDie, damageType]
+      unevaluatedProperties: false
+
+    Attack:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/AttackKind"
+        ability:
+          $ref: "#/components/schemas/AbilityKey"
+        proficient:
+          type: boolean
+        damageDiceCount:
+          type: integer
+        damageDie:
+          $ref: "#/components/schemas/Die"
+        versatileDie:
+          oneOf:
+            - $ref: "#/components/schemas/Die"
+            - type: "null"
+        damageType:
+          $ref: "#/components/schemas/DamageType"
+        magicBonus:
+          type: integer
+        properties:
+          type: array
+          items:
+            $ref: "#/components/schemas/WeaponProperty"
+        normalRange:
+          type: [integer, "null"]
+        longRange:
+          type: [integer, "null"]
+        srdWeapon:
+          type: [string, "null"]
+        notes:
+          type: [string, "null"]
+      required:
+        - id
+        - name
+        - kind
+        - ability
+        - proficient
+        - damageDiceCount
+        - damageDie
+        - versatileDie
+        - damageType
+        - magicBonus
+        - properties
+        - normalRange
+        - longRange
+        - srdWeapon
+        - notes
+
+    FeatureChoice:
+      type: object
+      description: |
+        Opzione scelta per un privilegio di classe salendo di livello (es. stile di
+        combattimento, supplica, metamagia). Validata sul catalogo SRD (`400`): l'opzione
+        deve appartenere al privilegio, il privilegio deve essere disponibile al livello del
+        personaggio e il numero di scelte non può superare quello ammesso.
+      properties:
+        feature:
+          $ref: "#/components/schemas/SrdKey"
+        option:
+          $ref: "#/components/schemas/SrdKey"
+      required: [feature, option]
+      unevaluatedProperties: false
+
+    CharacterSpellRequest:
+      type: object
+      properties:
+        spell:
+          $ref: "#/components/schemas/SrdKey"
+        prepared:
+          type: boolean
+          description: |
+            Significativo solo per le classi che preparano gli incantesimi (chierico, druido,
+            mago, paladino); per le altre viene ignorato. Default false.
+      required: [spell]
+      unevaluatedProperties: false
+
+    CharacterSpell:
+      type: object
+      properties:
+        spell:
+          type: string
+        name:
+          type: string
+          description: Nome dell'incantesimo dal catalogo SRD (in inglese).
+        level:
+          type: integer
+          minimum: 0
+          maximum: 9
+          description: 0 = trucchetto.
+        prepared:
+          type: boolean
+        alwaysPrepared:
+          type: boolean
+          description: |
+            Incantesimo sempre preparato della sottoclasse (es. incantesimi di dominio):
+            calcolato dal backend, non salvato e non conta nel limite dei preparati.
+      required: [spell, name, level, prepared, alwaysPrepared]
+
+    CustomFeatureRequest:
+      type: object
+      description: |
+        Privilegio non SRD scritto dall'utente; il backend non ne calcola gli effetti.
+        Vincoli validati dal backend (`400`): `recharge` obbligatorio con `maxUses` e
+        assente senza.
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: |
+            Id di un privilegio esistente del personaggio, per conservarne gli usi spesi
+            (riportati a `maxUses` se lo superano). Assente = nuovo privilegio, usi spesi 0.
+            Un id che non appartiene al personaggio → `400`.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        source:
+          type: string
+          maxLength: 50
+          description: Es. nome della sottoclasse o del talento.
+        minLevel:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: Livello da cui è disponibile. Default 1.
+        actionCost:
+          $ref: "#/components/schemas/ActionCost"
+        maxUses:
+          type: integer
+          minimum: 1
+          maximum: 99
+          description: Assente = senza limite.
+        recharge:
+          $ref: "#/components/schemas/Recharge"
+        description:
+          type: string
+          maxLength: 2000
+      required: [name, actionCost]
+      unevaluatedProperties: false
+
+    CustomFeature:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        source:
+          type: [string, "null"]
+        minLevel:
+          type: integer
+        actionCost:
+          $ref: "#/components/schemas/ActionCost"
+        maxUses:
+          type: [integer, "null"]
+        recharge:
+          oneOf:
+            - $ref: "#/components/schemas/Recharge"
+            - type: "null"
+        usesSpent:
+          type: integer
+          description: Si modifica con le azioni di combattimento e i riposi, non con la PUT.
+        description:
+          type: [string, "null"]
+      required: [id, name, source, minLevel, actionCost, maxUses, recharge, usesSpent, description]
+
     CharacterFields:
       type: object
       description: Campi modificabili dal client, comuni a creazione e aggiornamento.
@@ -722,12 +1633,30 @@ components:
           maxLength: 50
         race:
           $ref: "#/components/schemas/Race"
+        subrace:
+          allOf:
+            - $ref: "#/components/schemas/Subrace"
+          description: |
+            Obbligatoria per DWARF, ELF, HALFLING e GNOME (deve essere quella della razza),
+            assente per le altre razze. Validata dal backend (`400`).
+        draconicAncestry:
+          allOf:
+            - $ref: "#/components/schemas/DraconicAncestry"
+          description: Obbligatoria per DRAGONBORN, assente per le altre razze (`400`).
         characterClass:
           $ref: "#/components/schemas/CharacterClass"
         subclass:
+          allOf:
+            - $ref: "#/components/schemas/Subclass"
+          description: |
+            Deve appartenere alla classe (CUSTOM vale per tutte) e si può indicare solo dal
+            livello in cui la classe la ottiene: 1 chierico, stregone, warlock; 2 druido, mago;
+            3 le altre (`400`).
+        customSubclassName:
           type: string
+          minLength: 1
           maxLength: 50
-          description: Testo libero.
+          description: Obbligatorio con `subclass` = CUSTOM, assente altrimenti (`400`).
         level:
           type: integer
           minimum: 1
@@ -748,10 +1677,30 @@ components:
             $ref: "#/components/schemas/SkillKey"
           maxItems: 18
           uniqueItems: true
+        skillExpertise:
+          type: array
+          description: |
+            Abilità con maestria; sottoinsieme di `skillProficiencies`. Solo ladro (2 dal 1°
+            livello, 4 dal 6°) e bardo (2 dal 3°, 4 dal 10°). Validato dal backend (`400`).
+          items:
+            $ref: "#/components/schemas/SkillKey"
+          maxItems: 4
+          uniqueItems: true
+        featureChoices:
+          type: array
+          description: Sostituisce per intero le scelte dei privilegi.
+          items:
+            $ref: "#/components/schemas/FeatureChoice"
+          maxItems: 100
+          uniqueItems: true
         armorClass:
           type: integer
           minimum: 1
           maximum: 30
+        armorWorn:
+          $ref: "#/components/schemas/ArmorCategory"
+        shieldEquipped:
+          type: boolean
         speed:
           type: integer
           minimum: 0
@@ -763,7 +1712,9 @@ components:
         currentHp:
           type: integer
           minimum: 0
-          description: Deve essere ≤ `maxHp` (validato dal backend, errore `400`).
+          description: |
+            Deve essere ≤ PF massimi effettivi: `maxHp`, dimezzato per difetto con
+            indebolimento ≥ 4 (validato dal backend, errore `400`).
         temporaryHp:
           type: integer
           minimum: 0
@@ -772,6 +1723,29 @@ components:
           description: Sostituisce per intero l'inventario del personaggio.
           items:
             $ref: "#/components/schemas/InventoryItemRequest"
+        attacks:
+          type: array
+          description: Sostituisce per intero gli attacchi del personaggio.
+          items:
+            $ref: "#/components/schemas/AttackRequest"
+          maxItems: 20
+        spells:
+          type: array
+          description: |
+            Sostituisce per intero gli incantesimi conosciuti o preparabili. Validati sul
+            catalogo SRD (`400`): nessun incantesimo ripetuto; ognuno nella lista della classe o
+            nell'elenco ampliato della sottoclasse (il bardo può usare altre liste con Segreti
+            magici); livello non superiore a quello degli slot ottenibili; rispettati i limiti
+            di trucchetti, conosciuti e preparati. Gli incantesimi sempre preparati della
+            sottoclasse non si inviano.
+          items:
+            $ref: "#/components/schemas/CharacterSpellRequest"
+        customFeatures:
+          type: array
+          description: Sostituisce per intero i privilegi personalizzati.
+          items:
+            $ref: "#/components/schemas/CustomFeatureRequest"
+          maxItems: 50
 
     # ---------- Personaggio: richieste ----------
     CharacterCreateRequest:
@@ -782,7 +1756,12 @@ components:
           30 ft per DRAGONBORN, ELF, HALF_ELF, HALF_ORC, HUMAN, TIEFLING
         - `currentHp`: uguale a `maxHp`
         - `temporaryHp`: 0
-        - `savingThrowProficiencies`, `skillProficiencies`, `inventory`: vuoti
+        - `armorWorn`: NONE; `shieldEquipped`: false
+        - `savingThrowProficiencies`, `skillProficiencies`, `skillExpertise`, `featureChoices`,
+          `inventory`, `attacks`, `spells`, `customFeatures`: vuoti
+
+        Il personaggio nasce con lo stato di combattimento a riposo: nessun dado vita speso,
+        nessuno slot o risorsa usati, nessuna condizione.
       allOf:
         - $ref: "#/components/schemas/CharacterFields"
       required:
@@ -799,8 +1778,8 @@ components:
 
     CharacterUpdateRequest:
       description: |
-        Sostituisce per intero i campi modificabili. `subclass` omesso equivale a nessuna
-        sottoclasse.
+        Sostituisce per intero i campi modificabili. `subrace`, `draconicAncestry`, `subclass`
+        e `customSubclassName` omessi equivalgono a nessun valore.
       allOf:
         - $ref: "#/components/schemas/CharacterFields"
         - type: object
@@ -817,12 +1796,19 @@ components:
         - abilityScores
         - savingThrowProficiencies
         - skillProficiencies
+        - skillExpertise
+        - featureChoices
         - armorClass
+        - armorWorn
+        - shieldEquipped
         - speed
         - maxHp
         - currentHp
         - temporaryHp
         - inventory
+        - attacks
+        - spells
+        - customFeatures
         - version
       unevaluatedProperties: false
 
@@ -886,9 +1872,21 @@ components:
           type: string
         race:
           $ref: "#/components/schemas/Race"
+        subrace:
+          oneOf:
+            - $ref: "#/components/schemas/Subrace"
+            - type: "null"
+        draconicAncestry:
+          oneOf:
+            - $ref: "#/components/schemas/DraconicAncestry"
+            - type: "null"
         characterClass:
           $ref: "#/components/schemas/CharacterClass"
         subclass:
+          oneOf:
+            - $ref: "#/components/schemas/Subclass"
+            - type: "null"
+        customSubclassName:
           type: [string, "null"]
         level:
           type: integer
@@ -904,8 +1902,20 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SkillKey"
+        skillExpertise:
+          type: array
+          items:
+            $ref: "#/components/schemas/SkillKey"
+        featureChoices:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeatureChoice"
         armorClass:
           type: integer
+        armorWorn:
+          $ref: "#/components/schemas/ArmorCategory"
+        shieldEquipped:
+          type: boolean
         speed:
           type: integer
           description: Velocità in piedi (ft).
@@ -919,6 +1929,58 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/InventoryItem"
+        attacks:
+          type: array
+          description: Solo gli attacchi definiti dall'utente, nell'ordine di invio.
+          items:
+            $ref: "#/components/schemas/Attack"
+        spells:
+          type: array
+          description: |
+            Incantesimi salvati più quelli sempre preparati della sottoclasse
+            (`alwaysPrepared` = true), ordinati per livello e nome.
+          items:
+            $ref: "#/components/schemas/CharacterSpell"
+        customFeatures:
+          type: array
+          description: Nell'ordine di invio.
+          items:
+            $ref: "#/components/schemas/CustomFeature"
+        hitDiceSpent:
+          type: integer
+          description: Stato di combattimento (si modifica con le azioni e i riposi).
+        exhaustion:
+          type: integer
+          minimum: 0
+          maximum: 6
+        deathSaves:
+          $ref: "#/components/schemas/DeathSaves"
+        conditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Condition"
+        concentration:
+          oneOf:
+            - $ref: "#/components/schemas/Concentration"
+            - type: "null"
+        spellSlots:
+          type: array
+          description: Solo i livelli con almeno uno slot, in ordine di livello.
+          items:
+            $ref: "#/components/schemas/SpellSlotLevel"
+        pactMagic:
+          oneOf:
+            - $ref: "#/components/schemas/PactMagic"
+            - type: "null"
+          description: Solo warlock.
+        resources:
+          type: array
+          items:
+            $ref: "#/components/schemas/Resource"
+        activeEffects:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogKey"
         version:
           type: integer
           description: Da rimandare nella PUT per il blocco ottimistico.
@@ -939,7 +2001,9 @@ components:
           readOnly: true
         initiative:
           type: integer
-          description: "Calcolato: abilityModifiers.DEX."
+          description: |
+            Calcolato: abilityModifiers.DEX + bonus ai check non competenti (Factotum,
+            Atleta straordinario; vedi `skills`).
           readOnly: true
         savingThrows:
           allOf:
@@ -950,12 +2014,48 @@ components:
           allOf:
             - $ref: "#/components/schemas/SkillValues"
           description: |
-            Calcolato: modificatore della caratteristica associata (vedi `SkillKey`)
-            + (competente ? proficiencyBonus : 0).
+            Calcolato: modificatore della caratteristica associata (vedi `SkillKey`) + bonus
+            di competenza: 2 × proficiencyBonus con maestria; proficiencyBonus con competenza;
+            senza competenza ⌊proficiencyBonus / 2⌋ con Factotum (bardo dal 2° livello),
+            ⌈proficiencyBonus / 2⌉ per abilità di STR e DEX con Atleta straordinario (Campione
+            dal 7° livello), altrimenti 0.
           readOnly: true
         passivePerception:
           type: integer
           description: "Calcolato: 10 + skills.PERCEPTION."
+          readOnly: true
+        effectiveMaxHp:
+          type: integer
+          description: "Calcolato: maxHp, dimezzato per difetto con indebolimento ≥ 4."
+          readOnly: true
+        hitDie:
+          allOf:
+            - $ref: "#/components/schemas/Die"
+          description: Dado vita della classe; i dadi vita totali sono pari a `level`.
+          readOnly: true
+        effectiveSpeed:
+          type: integer
+          description: |
+            Calcolato: speed più i bonus dei privilegi, con i limiti di indebolimento
+            (2: dimezzata, 5: 0) e condizioni (es. afferrato, trattenuto: 0).
+          readOnly: true
+        vitalStatus:
+          $ref: "#/components/schemas/VitalStatus"
+        spellcasting:
+          oneOf:
+            - $ref: "#/components/schemas/Spellcasting"
+            - type: "null"
+          description: Null per le classi che non lanciano incantesimi.
+          readOnly: true
+        attackOptions:
+          type: array
+          description: Un'opzione per ogni attacco dell'utente, più il colpo senz'armi in fondo.
+          items:
+            $ref: "#/components/schemas/AttackOption"
+          readOnly: true
+        defenses:
+          allOf:
+            - $ref: "#/components/schemas/Defenses"
           readOnly: true
       required:
         - id
@@ -963,19 +2063,38 @@ components:
         - campaignId
         - name
         - race
+        - subrace
+        - draconicAncestry
         - characterClass
         - subclass
+        - customSubclassName
         - level
         - alignment
         - abilityScores
         - savingThrowProficiencies
         - skillProficiencies
+        - skillExpertise
+        - featureChoices
         - armorClass
+        - armorWorn
+        - shieldEquipped
         - speed
         - maxHp
         - currentHp
         - temporaryHp
         - inventory
+        - attacks
+        - spells
+        - customFeatures
+        - hitDiceSpent
+        - exhaustion
+        - deathSaves
+        - conditions
+        - concentration
+        - spellSlots
+        - pactMagic
+        - resources
+        - activeEffects
         - version
         - createdAt
         - updatedAt
@@ -985,6 +2104,541 @@ components:
         - savingThrows
         - skills
         - passivePerception
+        - effectiveMaxHp
+        - hitDie
+        - effectiveSpeed
+        - vitalStatus
+        - spellcasting
+        - attackOptions
+        - defenses
+
+    # ---------- Personaggio: stato di combattimento e valori calcolati ----------
+    DiceRoll:
+      type: object
+      description: "Espressione di dadi: `count` × `die` + `bonus` (es. 2d6 + 3)."
+      properties:
+        count:
+          type: integer
+          minimum: 0
+        die:
+          oneOf:
+            - $ref: "#/components/schemas/Die"
+            - type: "null"
+          description: Assente con `count` = 0 (valore fisso).
+        bonus:
+          type: integer
+      required: [count, die, bonus]
+
+    DeathSaves:
+      type: object
+      properties:
+        successes:
+          type: integer
+          minimum: 0
+          maximum: 3
+        failures:
+          type: integer
+          minimum: 0
+          maximum: 3
+      required: [successes, failures]
+
+    SpellSlotLevel:
+      type: object
+      properties:
+        level:
+          type: integer
+          minimum: 1
+          maximum: 9
+        max:
+          type: integer
+          description: Slot della tabella di classe più gli slot extra (Magia flessibile).
+        used:
+          type: integer
+      required: [level, max, used]
+
+    PactMagic:
+      type: object
+      description: Slot del patto del warlock, tutti dello stesso livello.
+      properties:
+        slotLevel:
+          type: integer
+          minimum: 1
+          maximum: 5
+        max:
+          type: integer
+        used:
+          type: integer
+      required: [slotLevel, max, used]
+
+    Resource:
+      type: object
+      description: Risorsa di un privilegio automatizzato (es. usi di Ira, punti ki).
+      properties:
+        key:
+          $ref: "#/components/schemas/CatalogKey"
+        name:
+          type: string
+        max:
+          type: integer
+        used:
+          type: integer
+        recharge:
+          $ref: "#/components/schemas/Recharge"
+      required: [key, name, max, used, recharge]
+
+    Spellcasting:
+      type: object
+      properties:
+        ability:
+          $ref: "#/components/schemas/AbilityKey"
+        saveDc:
+          type: integer
+          description: 8 + proficiencyBonus + modificatore di `ability`.
+        attackBonus:
+          type: integer
+          description: proficiencyBonus + modificatore di `ability`.
+      required: [ability, saveDc, attackBonus]
+
+    AttackOption:
+      type: object
+      description: |
+        Attacco pronto per il tiro, con i bonus calcolati da caratteristica, competenza, bonus
+        magico, stile di combattimento ed effetti attivi (es. Ira). I dadi extra dei
+        privilegi che dipendono dal turno (es. Attacco furtivo) li aggiunge il client.
+      properties:
+        attackId:
+          type: [string, "null"]
+          format: uuid
+          description: Null per il colpo senz'armi, calcolato dal backend.
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/AttackKind"
+        toHitBonus:
+          type: integer
+        damage:
+          $ref: "#/components/schemas/DiceRoll"
+        versatileDamage:
+          oneOf:
+            - $ref: "#/components/schemas/DiceRoll"
+            - type: "null"
+          description: Danni impugnando l'arma a due mani.
+        damageType:
+          $ref: "#/components/schemas/DamageType"
+        criticalRange:
+          type: integer
+          minimum: 18
+          maximum: 20
+          description: Risultato naturale minimo del d20 per il critico.
+        normalRange:
+          type: [integer, "null"]
+        longRange:
+          type: [integer, "null"]
+      required:
+        - attackId
+        - name
+        - kind
+        - toHitBonus
+        - damage
+        - versatileDamage
+        - damageType
+        - criticalRange
+        - normalRange
+        - longRange
+
+    Defenses:
+      type: object
+      description: |
+        Da razza, sottorazza, discendenza draconica, privilegi ed effetti attivi. Usate dal
+        backend quando applica i danni.
+      properties:
+        resistances:
+          type: array
+          items:
+            $ref: "#/components/schemas/DamageType"
+        immunities:
+          type: array
+          items:
+            $ref: "#/components/schemas/DamageType"
+        vulnerabilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/DamageType"
+      required: [resistances, immunities, vulnerabilities]
+
+    Concentration:
+      type: object
+      properties:
+        spell:
+          type: string
+        name:
+          type: string
+      required: [spell, name]
+
+    # ---------- Combattimento: richieste e risultati ----------
+    DamageRequest:
+      type: object
+      properties:
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 9999
+          description: Danno già ridotto da tiri salvezza, Eludere, Schivata prodigiosa.
+        damageType:
+          $ref: "#/components/schemas/DamageType"
+        critical:
+          type: boolean
+          description: Conta solo a 0 PF (due fallimenti). Default false.
+        useRelentlessEndurance:
+          type: boolean
+          description: Usa Tenacia implacabile se scende a 0 PF e il privilegio è disponibile. Default false.
+      required: [amount, damageType]
+      unevaluatedProperties: false
+
+    DamageResult:
+      type: object
+      properties:
+        character:
+          $ref: "#/components/schemas/CharacterSheet"
+        damageAfterDefenses:
+          type: integer
+          description: Danno dopo immunità, resistenza o vulnerabilità.
+        temporaryHpLost:
+          type: integer
+        hpLost:
+          type: integer
+        concentrationCheckDc:
+          type: [integer, "null"]
+          description: |
+            CD del TS su Costituzione per mantenere la concentrazione: max(10, ⌊danno / 2⌋),
+            calcolata su `damageAfterDefenses`. Null se il personaggio non è più concentrato
+            o non ha subito danni.
+        relentlessEnduranceUsed:
+          type: boolean
+      required:
+        - character
+        - damageAfterDefenses
+        - temporaryHpLost
+        - hpLost
+        - concentrationCheckDc
+        - relentlessEnduranceUsed
+
+    HealingRequest:
+      type: object
+      properties:
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 9999
+      required: [amount]
+      unevaluatedProperties: false
+
+    TemporaryHpRequest:
+      type: object
+      properties:
+        amount:
+          type: integer
+          minimum: 0
+          maximum: 9999
+      required: [amount]
+      unevaluatedProperties: false
+
+    DeathSaveRequest:
+      type: object
+      properties:
+        roll:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: Risultato naturale del d20.
+      required: [roll]
+      unevaluatedProperties: false
+
+    ExhaustionRequest:
+      type: object
+      properties:
+        level:
+          type: integer
+          minimum: 0
+          maximum: 6
+      required: [level]
+      unevaluatedProperties: false
+
+    UsesSpentRequest:
+      type: object
+      properties:
+        usesSpent:
+          type: integer
+          minimum: 0
+      required: [usesSpent]
+      unevaluatedProperties: false
+
+    CastMethod:
+      type: string
+      description: |
+        CANTRIP: trucchetto, nessuno slot · SLOT: slot di livello `slotLevel` ·
+        PACT_SLOT: slot del patto (warlock) · MYSTIC_ARCANUM: Arcano mistico (warlock,
+        livelli 6–9) · RITUAL: rituale, nessuno slot (classi che lo consentono).
+      enum: [CANTRIP, SLOT, PACT_SLOT, MYSTIC_ARCANUM, RITUAL]
+
+    SpellCastRequest:
+      type: object
+      description: "`slotLevel` obbligatorio con SLOT e assente altrimenti (`400`)."
+      properties:
+        spell:
+          $ref: "#/components/schemas/SrdKey"
+        method:
+          $ref: "#/components/schemas/CastMethod"
+        slotLevel:
+          type: integer
+          minimum: 1
+          maximum: 9
+      required: [spell, method]
+      unevaluatedProperties: false
+
+    SpellEffect:
+      type: object
+      description: Valori per tirare danni o cure al livello di lancio, dai dati SRD.
+      properties:
+        castLevel:
+          type: integer
+          description: Livello effettivo (slot usato, o livello del personaggio per i trucchetti).
+        attack:
+          oneOf:
+            - $ref: "#/components/schemas/AttackKind"
+            - type: "null"
+          description: Tipo di attacco con incantesimo; null se non serve un tiro per colpire.
+        attackBonus:
+          type: [integer, "null"]
+        saveAbility:
+          oneOf:
+            - $ref: "#/components/schemas/AbilityKey"
+            - type: "null"
+        saveDc:
+          type: [integer, "null"]
+        damage:
+          type: array
+          description: |
+            Una voce per tipo di danno, nell'ordine dei dati SRD (es. Flame Strike: fuoco e
+            radioso). Vuoto se l'incantesimo non fa danni.
+          items:
+            $ref: "#/components/schemas/SpellDamage"
+        healing:
+          oneOf:
+            - $ref: "#/components/schemas/DiceRoll"
+            - type: "null"
+      required: [castLevel, attack, attackBonus, saveAbility, saveDc, damage, healing]
+
+    SpellDamage:
+      type: object
+      properties:
+        roll:
+          $ref: "#/components/schemas/DiceRoll"
+        damageType:
+          oneOf:
+            - $ref: "#/components/schemas/DamageType"
+            - type: "null"
+          description: Null se il tipo lo sceglie chi lancia.
+      required: [roll, damageType]
+
+    SpellCastResult:
+      type: object
+      properties:
+        character:
+          $ref: "#/components/schemas/CharacterSheet"
+        effect:
+          $ref: "#/components/schemas/SpellEffect"
+      required: [character, effect]
+
+    SlotRecovery:
+      type: object
+      properties:
+        level:
+          type: integer
+          minimum: 1
+          maximum: 5
+        count:
+          type: integer
+          minimum: 1
+          maximum: 10
+      required: [level, count]
+      unevaluatedProperties: false
+
+    ShortRestRequest:
+      type: object
+      properties:
+        hitDiceRolls:
+          type: array
+          description: |
+            Risultato di ogni dado vita speso, tra 1 e la facce del dado vita della classe
+            (`400` fuori dai limiti). Vuoto = nessun dado speso.
+          items:
+            type: integer
+            minimum: 1
+            maximum: 12
+          maxItems: 20
+        slotRecovery:
+          type: array
+          description: Slot recuperati con Recupero arcano o Recupero naturale. Default vuoto.
+          items:
+            $ref: "#/components/schemas/SlotRecovery"
+          maxItems: 5
+      required: [hitDiceRolls]
+      unevaluatedProperties: false
+
+    # ---------- Dati di riferimento SRD ----------
+    SpellSummary:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        level:
+          type: integer
+          description: 0 = trucchetto.
+        school:
+          type: string
+        castingTime:
+          type: string
+          description: Testo SRD, es. "1 action", "1 bonus action".
+        ritual:
+          type: boolean
+        concentration:
+          type: boolean
+        classes:
+          type: array
+          items:
+            $ref: "#/components/schemas/CharacterClass"
+        subclasses:
+          type: array
+          description: Sottoclassi che lo aggiungono alla lista (elenco ampliato o sempre preparato).
+          items:
+            $ref: "#/components/schemas/Subclass"
+      required: [key, name, level, school, castingTime, ritual, concentration, classes, subclasses]
+
+    Spell:
+      allOf:
+        - $ref: "#/components/schemas/SpellSummary"
+        - type: object
+          properties:
+            range:
+              type: string
+            components:
+              type: array
+              items:
+                type: string
+                enum: [V, S, M]
+            material:
+              type: [string, "null"]
+            duration:
+              type: string
+            description:
+              type: string
+            higherLevel:
+              type: [string, "null"]
+          required: [range, components, material, duration, description, higherLevel]
+
+    Weapon:
+      type: object
+      description: |
+        Arma SRD; i campi coincidono con quelli di `AttackRequest` per precompilarlo. Mancano le
+        armi senza dadi di danno (cerbottana, rete), che un attacco non può rappresentare.
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+          enum: [SIMPLE, MARTIAL]
+        kind:
+          $ref: "#/components/schemas/AttackKind"
+        damageDiceCount:
+          type: integer
+        damageDie:
+          $ref: "#/components/schemas/Die"
+        versatileDie:
+          oneOf:
+            - $ref: "#/components/schemas/Die"
+            - type: "null"
+        damageType:
+          $ref: "#/components/schemas/DamageType"
+        properties:
+          type: array
+          items:
+            $ref: "#/components/schemas/WeaponProperty"
+        normalRange:
+          type: [integer, "null"]
+        longRange:
+          type: [integer, "null"]
+      required:
+        - key
+        - name
+        - category
+        - kind
+        - damageDiceCount
+        - damageDie
+        - versatileDie
+        - damageType
+        - properties
+        - normalRange
+        - longRange
+
+    FeatureOption:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+      required: [key, name, description]
+
+    FeatureChoiceRule:
+      type: object
+      description: Quante opzioni si scelgono e quali sono ammesse.
+      properties:
+        countByLevel:
+          type: array
+          description: Numero di scelte ammesse a partire da ciascun livello, in ordine.
+          items:
+            type: object
+            properties:
+              level:
+                type: integer
+              count:
+                type: integer
+            required: [level, count]
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeatureOption"
+      required: [countByLevel, options]
+
+    Feature:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        characterClass:
+          $ref: "#/components/schemas/CharacterClass"
+        subclass:
+          oneOf:
+            - $ref: "#/components/schemas/Subclass"
+            - type: "null"
+        level:
+          type: integer
+        description:
+          type: string
+        choice:
+          oneOf:
+            - $ref: "#/components/schemas/FeatureChoiceRule"
+            - type: "null"
+      required: [key, name, characterClass, subclass, level, description, choice]
 
     # ---------- Campagna ----------
     CampaignRequest:

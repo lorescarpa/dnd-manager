@@ -145,7 +145,7 @@ class CampaignIntegrationTest {
 	private String createCharacter(UUID owner) throws Exception {
 		return JsonPath.read(body(perform(json(post("/characters"), """
 				{
-				  "name": "Thorin", "race": "DWARF", "characterClass": "FIGHTER", "alignment": "LAWFUL_GOOD",
+				  "name": "Thorin", "race": "DWARF", "subrace": "HILL_DWARF", "characterClass": "FIGHTER", "alignment": "LAWFUL_GOOD",
 				  "abilityScores": { "STR": 16, "DEX": 12, "CON": 15, "INT": 10, "WIS": 13, "CHA": 8 },
 				  "armorClass": 16, "maxHp": 12
 				}"""), owner).andExpect(status().isCreated())), "$.id");

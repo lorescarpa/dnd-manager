@@ -61,7 +61,7 @@ class CharacterRepositoryTest {
 	@Test
 	void savesAndReloadsAllFields() {
 		CharacterEntity character = newCharacter(owner, "Aragorn");
-		character.setSubclass("Hunter");
+		character.setSubclass(Subclass.HUNTER);
 		character.replaceSavingThrowProficiencies(Set.of(AbilityKey.STR, AbilityKey.DEX));
 		character.replaceSkillProficiencies(Set.of(SkillKey.PERCEPTION, SkillKey.SURVIVAL));
 		character.replaceInventory(List.of(
@@ -76,7 +76,7 @@ class CharacterRepositoryTest {
 		assertThat(loaded.getCampaignId()).isNull();
 		assertThat(loaded.getRace()).isEqualTo(Race.HUMAN);
 		assertThat(loaded.getCharacterClass()).isEqualTo(CharacterClass.RANGER);
-		assertThat(loaded.getSubclass()).isEqualTo("Hunter");
+		assertThat(loaded.getSubclass()).isEqualTo(Subclass.HUNTER);
 		assertThat(loaded.getAlignment()).isEqualTo(Alignment.NEUTRAL_GOOD);
 		assertThat(loaded.getAbilityScores()).isEqualTo(new AbilityScores(15, 14, 13, 12, 10, 8));
 		assertThat(loaded.getSavingThrowProficiencies()).containsExactlyInAnyOrder(AbilityKey.STR, AbilityKey.DEX);
