@@ -128,7 +128,9 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   l'utente corregge i dati invece di perderli. Slot e risorse usati oltre il nuovo massimo vengono
   invece riportati al massimo, perché sono contatori e non scelte.
 - **Categoria dell'armatura e scudo**: nuovi campi usati solo dalle condizioni dei privilegi (es.
-  Difesa senza armatura, Movimento senza armatura). La CA resta inserita dall'utente.
+  Movimento veloce, Movimento senza armatura, Arti marziali, Ira). La CA resta inserita
+  dall'utente, quindi i privilegi che la cambiano (Difesa senza armatura, stile Defense) sono solo
+  descrittivi (vedi "Privilegi automatizzati").
 - **Limiti di quantità**: al massimo 20 attacchi e 50 privilegi personalizzati per personaggio.
 - **Fasi**: documentazione; nucleo del combattimento (stato salvato, attacchi, danni, cure, tiri
   contro la morte, riposi); dati SRD, incantesimi e slot; privilegi automatizzati, preceduti
@@ -167,3 +169,65 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   un `int[]` Java su un array PostgreSQL; i CHECK del database controllano lunghezza, assenza di
   NULL e valori ≥ 0. Il limite "usati ≤ massimo" resta nel backend, perché il massimo viene dalla
   tabella di classe.
+
+## Privilegi automatizzati (2026-12-08)
+
+- **Formato dell'elenco** in `domain.md`: una tabella per classe (privilegio, livello, tipo, costo,
+  risorsa, recupero), con sotto le regole dei privilegi che si usano o si attivano. I tipi sono
+  PASSIVO, RISORSA, USO, EFFETTO e DESCRITTIVO.
+- **Valori per livello** (usi di Ira, bonus ai danni dell'Ira, punti stregoneria, punti ki, dadi di
+  Attacco furtivo…): vengono dal campo `class_specific` delle tabelle di classe del dataset, importato
+  con una nuova migrazione generata dallo script, come il resto dei dati SRD. Niente costanti nel
+  codice.
+- **Ira con armatura pesante**: come nell'SRD, si attiva e consuma l'uso, ma non dà benefici.
+- **Punti stregoneria oltre il massimo**: convertire uno slot è sempre ammesso; i punti in eccesso
+  si perdono, senza errore.
+- **CA nei privilegi**: Difesa senza armatura (barbaro, monaco) e lo stile Defense restano
+  descrittivi, perché la CA la inserisce l'utente; una CA calcolata cambierebbe lo scope.
+- **Correzione manuale delle risorse**: l'utente può impostare gli usi spesi di ogni risorsa, come
+  per i privilegi personalizzati, per correggere errori e per i casi non automatizzati.
+- **Effetti di un solo turno**: vantaggi, svantaggi, azioni in più e dadi extra una volta per turno
+  (es. Attacco irruento, Attacco furtivo) non si salvano; li suggerisce o li aggiunge il frontend.
+- **Stile Dueling**: si applica agli attacchi in mischia senza la proprietà TWO_HANDED; che l'altra
+  mano sia libera lo controlla l'utente.
+- **Ira implacabile**: il risultato del TS arriva con la richiesta di danni, come Tenacia
+  implacabile; la CD è mostrata nella scheda. **Frenesia**: l'indebolimento + 1 si applica quando
+  l'Ira finisce, anche con il riposo lungo (prima della riduzione del riposo).
+- **Dati di classe da importare**: oltre a `class_specific`, la proprietà `monk` delle armi, finora
+  ignorata, che serve ad Arti marziali.
+- **Incantesimi oltre i limiti**: il trucchetto in più del Circolo della Terra, i 3 trucchetti del
+  Patto del tomo, i rituali di Book of Ancient Secrets e gli incantesimi di Arcano mistico si
+  aggiungono ai limiti di classe; la regola "Incantesimi del personaggio" li elenca.
+- **Incantesimi concessi dai privilegi**: un solo nuovo metodo di lancio, `FEATURE`, con il
+  privilegio nel campo `feature`, per suppliche, Retaggio infernale e trucchetto dell'alto elfo. Il
+  privilegio decide caratteristica, livello di lancio e risorsa consumata, anche senza classe da
+  incantatore. L'incantesimo non deve essere tra quelli del personaggio; le suppliche a volontà non
+  consumano nulla, le altre uno slot del patto e un uso per riposo lungo.
+- **Maestria negli incantesimi e Incantesimo distintivo**: descrittivi, perché richiedono scelte di
+  incantesimi che il catalogo non registra; l'utente corregge a mano slot e risorse.
+- **Nuovi dati nelle richieste**: `songOfRestRoll` e `fiendishResilience` nei riposi, `metamagic` e
+  `overchannel` nel lancio. Il risultato del Canto di riposo arriva già tirato perché il bardo può
+  essere un altro personaggio.
+- **Forma selvatica**: solo un effetto marcatore (`WILD_SHAPE`), senza statistiche né PF della
+  bestia; i danni in eccesso si inviano con le normali azioni di danno.
+- **Resilienza immonda**: l'effetto resta dopo il riposo lungo finché l'utente non sceglie un altro
+  tipo; è l'unica eccezione alla fine degli effetti attivi nel riposo lungo.
+- **Trucchetto dell'alto elfo**: scelto in `featureChoices`, non in `spells`, così resta fuori dai
+  limiti di classe.
+- **Tenacia implacabile**: resta il flag `relentlessEnduranceUsed` già nell'API, senza convertirlo
+  in una risorsa.
+- **Tratti di razza da importare**: tratti per razza e sottorazza e le opzioni del trucchetto
+  dell'alto elfo, nella stessa migrazione di `class_specific`.
+- **Tabella delle razze**: unica, con la colonna Razza in più; Liv. è il livello del personaggio.
+- **API dei privilegi**: un solo endpoint, `POST /characters/{id}/feature-uses`, con campi
+  facoltativi validati per privilegio (`400` se mancano o non sono previsti), invece di un
+  endpoint per privilegio: una trentina di privilegi usano in tutto 6 campi. Gli effetti
+  terminano con `DELETE /characters/{id}/active-effects/{effect}`, idempotente come la fine della
+  concentrazione e ammesso anche per Resilienza immonda; la correzione manuale delle risorse usa
+  `PUT /characters/{id}/resources/{resource}/uses-spent`. Rientrano nella riga "Azioni di
+  combattimento e riposi" dei permessi.
+- **Valori dei privilegi nella scheda**: i dadi e le CD da mostrare (Attacco furtivo, dado
+  d'ispirazione, CD del ki, CD di Ira implacabile, Soffio…) stanno nella voce del privilegio
+  (`features[].dice`, `features[].saveDc`), non in campi dedicati della scheda.
+- **Contatori**: `Resource.max` è null per le risorse senza massimo che contano gli usi (Ira
+  implacabile, Sovraccarico).

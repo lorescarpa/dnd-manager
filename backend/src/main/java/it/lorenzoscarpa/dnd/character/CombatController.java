@@ -6,7 +6,10 @@ import it.lorenzoscarpa.dnd.api.model.DamageRequest;
 import it.lorenzoscarpa.dnd.api.model.DamageResult;
 import it.lorenzoscarpa.dnd.api.model.DeathSaveRequest;
 import it.lorenzoscarpa.dnd.api.model.ExhaustionRequest;
+import it.lorenzoscarpa.dnd.api.model.FeatureUseRequest;
+import it.lorenzoscarpa.dnd.api.model.FeatureUseResult;
 import it.lorenzoscarpa.dnd.api.model.HealingRequest;
+import it.lorenzoscarpa.dnd.api.model.LongRestRequest;
 import it.lorenzoscarpa.dnd.api.model.ShortRestRequest;
 import it.lorenzoscarpa.dnd.api.model.SpellCastRequest;
 import it.lorenzoscarpa.dnd.api.model.SpellCastResult;
@@ -14,8 +17,10 @@ import it.lorenzoscarpa.dnd.api.model.TemporaryHpRequest;
 import it.lorenzoscarpa.dnd.api.model.UsesSpentRequest;
 import it.lorenzoscarpa.dnd.common.security.CurrentUser;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * HTTP only, as {@link CharacterController}: rules and permissions are in {@link CombatService}.
@@ -98,13 +103,36 @@ public class CombatController implements CombatApi {
 	}
 
 	@Override
-	public ResponseEntity<CharacterSheet> longRest(UUID id) {
-		return ResponseEntity.ok(combatService.longRest(id, currentUser.id()));
+	public ResponseEntity<CharacterSheet> longRest(UUID id, LongRestRequest request) {
+		// The body is optional: without it the rest has no choices.
+		return ResponseEntity.ok(request == null
+				? combatService.longRest(id, currentUser.id())
+				: combatService.longRest(id, request, currentUser.id()));
 	}
 
 	@Override
 	public ResponseEntity<SpellCastResult> castSpell(UUID id, SpellCastRequest request) {
 		return ResponseEntity.ok(combatService.castSpell(id, request, currentUser.id()));
+	}
+
+	@Override
+	public ResponseEntity<FeatureUseResult> useFeature(UUID id, FeatureUseRequest request) {
+		throw notImplementedYet();
+	}
+
+	@Override
+	public ResponseEntity<CharacterSheet> endActiveEffect(UUID id, String effect) {
+		throw notImplementedYet();
+	}
+
+	@Override
+	public ResponseEntity<CharacterSheet> setResourceUsesSpent(UUID id, String resource, UsesSpentRequest request) {
+		throw notImplementedYet();
+	}
+
+	/** Operations of the automated features (docs/api.yaml), implemented in that phase. */
+	private static ResponseStatusException notImplementedYet() {
+		return new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Not implemented yet");
 	}
 
 	/** Same constant names (checked by DomainEnumsTest). */

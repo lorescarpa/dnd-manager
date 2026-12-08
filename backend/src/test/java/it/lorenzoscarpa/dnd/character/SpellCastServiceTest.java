@@ -29,6 +29,7 @@ import it.lorenzoscarpa.dnd.user.UserEntity;
 import it.lorenzoscarpa.dnd.user.UserRepository;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -209,6 +210,33 @@ class SpellCastServiceTest {
 		assertThatExceptionOfType(InvalidCharacterException.class)
 				.isThrownBy(() -> combatService.castSpell(id, cast("fireball", "MYSTIC_ARCANUM"), owner))
 				.satisfies(e -> assertThat(e.getErrors()).extracting(InvalidField::field).containsExactly("method"));
+	}
+
+	@Test
+	void automatedFeatureFieldsAreRejectedSortedByField() {
+		UUID id = characterService.create(wizard(5), owner).getId();
+		SpellCastRequest request = cast("fire-bolt", "FEATURE").feature("pact-of-the-tome")
+				.metamagic(Set.of("metamagic-careful-spell")).overchannel(true);
+
+		assertThatExceptionOfType(InvalidCharacterException.class)
+				.isThrownBy(() -> combatService.castSpell(id, request, owner))
+				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
+						new InvalidField("feature", "is not available yet: it comes with the automated features; must be absent"),
+						new InvalidField("metamagic", "is not available yet: it comes with the automated features; must be absent"),
+						new InvalidField("method", "FEATURE is not available yet: it comes with the automated features"),
+						new InvalidField("overchannel", "is not available yet: it comes with the automated features; must be absent")));
+		assertThat(characterService.get(id, owner).getVersion()).isZero();
+	}
+
+	@Test
+	void emptyMetamagicAndNoOverchannelAreAccepted() {
+		UUID id = characterService.create(wizard(5), owner).getId();
+
+		SpellCastResult result = combatService.castSpell(id,
+				cast("fire-bolt", "CANTRIP").metamagic(Set.of()).overchannel(false), owner);
+
+		assertThat(result.getEffect().getCastLevel()).isEqualTo(5);
+		assertThat(result.getSelfDamage()).isNull();
 	}
 
 	@Test

@@ -112,6 +112,23 @@ class CombatServiceTest {
 		assertThat(characterService.get(id, owner).getVersion()).isZero();
 	}
 
+	@Test
+	void relentlessRageSaveIsRejectedSortedByFieldAndNothingChanges() {
+		DamageRequest request = damage(5, "SLASHING").relentlessRageSave(15).useRelentlessEndurance(true);
+
+		assertThatExceptionOfType(InvalidCharacterException.class)
+				.isThrownBy(() -> combatService.takeDamage(id, request, owner))
+				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
+						new InvalidField("relentlessRageSave", "is not available yet: it comes with the automated features; must be absent"),
+						new InvalidField("useRelentlessEndurance", "automated features are not available yet: must be false")));
+		assertThat(characterService.get(id, owner).getVersion()).isZero();
+	}
+
+	@Test
+	void damageResultReportsRelentlessRageAsUnused() {
+		assertThat(combatService.takeDamage(id, damage(5, "SLASHING"), owner).getRelentlessRageUsed()).isFalse();
+	}
+
 	// ---------- 0 HP and death saves ----------
 
 	@Test

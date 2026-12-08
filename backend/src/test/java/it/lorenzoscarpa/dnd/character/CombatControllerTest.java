@@ -73,7 +73,7 @@ class CombatControllerTest {
 		given(combatService.takeDamage(eq(CHARACTER), argThat(request -> request.getAmount() == 9
 				&& request.getDamageType() == it.lorenzoscarpa.dnd.api.model.DamageType.FIRE
 				&& Boolean.TRUE.equals(request.getCritical())), eq(USER)))
-				.willReturn(new DamageResult(SHEET, 4, 1, 3, null, false));
+				.willReturn(new DamageResult(SHEET, 4, 1, 3, null, false, false));
 
 		perform(json(post("/characters/{id}/damage", CHARACTER),
 				"{ \"amount\": 9, \"damageType\": \"FIRE\", \"critical\": true }"))
@@ -254,7 +254,7 @@ class CombatControllerTest {
 				.healing(null);
 		given(combatService.castSpell(eq(CHARACTER), argThat(request -> request.getSpell().equals("fireball")
 				&& request.getMethod() == CastMethod.SLOT && request.getSlotLevel() == 3), eq(USER)))
-				.willReturn(new SpellCastResult(SHEET, effect));
+				.willReturn(new SpellCastResult(SHEET, effect, null));
 
 		perform(json(post("/characters/{id}/spell-casts", CHARACTER),
 				"{ \"spell\": \"fireball\", \"method\": \"SLOT\", \"slotLevel\": 3 }"))
@@ -304,6 +304,82 @@ class CombatControllerTest {
 		expectProblem(perform(json(post("/characters/{id}/spell-casts", CHARACTER),
 				"{ \"spell\": \"fireball\", \"method\": \"SLOT\", \"slotLevel\": 3 }")), 422)
 				.andExpect(jsonPath("$.detail").value("No level 3 spell slots left: 2 of 2 used"));
+	}
+
+	// ---------- automated features (contract only, docs/api.yaml) ----------
+
+	static Stream<MockHttpServletRequestBuilder> featureEndpoints() {
+		return Stream.of(
+				json(post("/characters/{id}/feature-uses", CHARACTER), "{ \"feature\": \"second-wind\", \"roll\": 7 }"),
+				delete("/characters/{id}/active-effects/{effect}", CHARACTER, "RAGE"),
+				json(put("/characters/{id}/resources/{resource}/uses-spent", CHARACTER, "KI"), "{ \"usesSpent\": 2 }"));
+	}
+
+	@ParameterizedTest
+	@MethodSource("featureEndpoints")
+	void featureEndpointsAreNotImplementedYet(MockHttpServletRequestBuilder request) throws Exception {
+		expectProblem(perform(request), 501);
+
+		verifyNoInteractions(combatService);
+	}
+
+	@ParameterizedTest
+	@MethodSource("featureEndpoints")
+	void featureEndpointsRequireAToken(MockHttpServletRequestBuilder request) throws Exception {
+		expectProblem(mockMvc.perform(request), 401);
+
+		verifyNoInteractions(combatService);
+	}
+
+	static Stream<Arguments> invalidFeatureBodies() {
+		return Stream.of(
+				Arguments.of(post("/characters/{id}/feature-uses", CHARACTER), "{ }", "feature"),
+				Arguments.of(post("/characters/{id}/feature-uses", CHARACTER), "{ \"feature\": \"Rage\" }", "feature"),
+				Arguments.of(post("/characters/{id}/feature-uses", CHARACTER),
+						"{ \"feature\": \"second-wind\", \"roll\": 21 }", "roll"),
+				Arguments.of(post("/characters/{id}/feature-uses", CHARACTER),
+						"{ \"feature\": \"divine-smite\", \"slotLevel\": 10 }", "slotLevel"),
+				Arguments.of(post("/characters/{id}/feature-uses", CHARACTER),
+						"{ \"feature\": \"lay-on-hands\", \"amount\": 0 }", "amount"),
+				Arguments.of(post("/characters/{id}/feature-uses", CHARACTER),
+						"{ \"feature\": \"rage\", \"target\": \"orc\" }", "target"),
+				Arguments.of(put("/characters/{id}/resources/{resource}/uses-spent", CHARACTER, "KI"),
+						"{ \"usesSpent\": -1 }", "usesSpent"),
+				Arguments.of(post("/characters/{id}/damage", CHARACTER),
+						"{ \"amount\": 5, \"damageType\": \"FIRE\", \"relentlessRageSave\": 51 }", "relentlessRageSave"),
+				Arguments.of(post("/characters/{id}/short-rest", CHARACTER),
+						"{ \"hitDiceRolls\": [], \"songOfRestRoll\": 13 }", "songOfRestRoll"),
+				Arguments.of(post("/characters/{id}/short-rest", CHARACTER),
+						"{ \"hitDiceRolls\": [], \"fiendishResilience\": \"HOLY\" }", "fiendishResilience"),
+				Arguments.of(post("/characters/{id}/long-rest", CHARACTER), "{ \"fiendishResilience\": \"HOLY\" }",
+						"fiendishResilience"),
+				Arguments.of(post("/characters/{id}/long-rest", CHARACTER), "{ \"hours\": 8 }", "hours"),
+				Arguments.of(post("/characters/{id}/spell-casts", CHARACTER),
+						"{ \"spell\": \"fire-bolt\", \"method\": \"CANTRIP\", \"metamagic\": "
+								+ java.util.stream.IntStream.rangeClosed(1, 9).mapToObj(i -> "\"option-" + i + "\"").toList()
+								+ " }", "metamagic"),
+				Arguments.of(post("/characters/{id}/spell-casts", CHARACTER),
+						"{ \"spell\": \"fire-bolt\", \"method\": \"FEATURE\", \"feature\": \"Pact\" }", "feature"));
+	}
+
+	@ParameterizedTest(name = "{1}")
+	@MethodSource("invalidFeatureBodies")
+	void invalidFeatureFieldsReturn400OnTheField(MockHttpServletRequestBuilder request, String body, String field)
+			throws Exception {
+		expectProblem(perform(json(request, body)), 400)
+				.andExpect(jsonPath("$.errors[*].field").value(contains(field)));
+		verifyNoInteractions(combatService);
+	}
+
+	@Test
+	void longRestWithABodyPassesTheChoiceToTheService() throws Exception {
+		given(combatService.longRest(eq(CHARACTER),
+				argThat(rest -> rest.getFiendishResilience() == it.lorenzoscarpa.dnd.api.model.DamageType.FIRE),
+				eq(USER))).willReturn(SHEET);
+
+		perform(json(post("/characters/{id}/long-rest", CHARACTER), "{ \"fiendishResilience\": \"FIRE\" }"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(CHARACTER.toString()));
 	}
 
 	// ---------- helpers ----------
