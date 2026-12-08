@@ -315,12 +315,40 @@ class CombatControllerTest {
 				json(put("/characters/{id}/resources/{resource}/uses-spent", CHARACTER, "KI"), "{ \"usesSpent\": 2 }"));
 	}
 
-	@ParameterizedTest
-	@MethodSource("featureEndpoints")
-	void featureEndpointsAreNotImplementedYet(MockHttpServletRequestBuilder request) throws Exception {
-		expectProblem(perform(request), 501);
+	@Test
+	void useFeatureIsNotImplementedYet() throws Exception {
+		expectProblem(perform(json(post("/characters/{id}/feature-uses", CHARACTER),
+				"{ \"feature\": \"second-wind\", \"roll\": 7 }")), 501);
 
 		verifyNoInteractions(combatService);
+	}
+
+	@Test
+	void endActiveEffectReturnsTheSheet() throws Exception {
+		given(combatService.endActiveEffect(CHARACTER, "RAGE", USER)).willReturn(SHEET);
+
+		perform(delete("/characters/{id}/active-effects/{effect}", CHARACTER, "RAGE"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(CHARACTER.toString()));
+	}
+
+	@Test
+	void setResourceUsesSpentReturnsTheSheet() throws Exception {
+		given(combatService.setResourceUsesSpent(CHARACTER, "KI", 2, USER)).willReturn(SHEET);
+
+		perform(json(put("/characters/{id}/resources/{resource}/uses-spent", CHARACTER, "KI"), "{ \"usesSpent\": 2 }"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(CHARACTER.toString()));
+	}
+
+	@Test
+	void resourceTheCharacterDoesNotHaveReturns404() throws Exception {
+		given(combatService.setResourceUsesSpent(CHARACTER, "KI", 2, USER))
+				.willThrow(new ResourceNotFoundException("KI"));
+
+		expectProblem(perform(json(put("/characters/{id}/resources/{resource}/uses-spent", CHARACTER, "KI"),
+				"{ \"usesSpent\": 2 }")), 404)
+				.andExpect(jsonPath("$.detail").value("The character has no resource KI"));
 	}
 
 	@ParameterizedTest

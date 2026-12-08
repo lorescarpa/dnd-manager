@@ -13,6 +13,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
@@ -22,11 +23,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -258,6 +263,25 @@ public class CharacterEntity {
 	private int pactSlotsUsed;
 
 	/**
+	 * Uses spent of the resources of the automated features, by key; a resource without entry has
+	 * none spent (V9: no rows with 0). Which resources the character has is computed, not saved.
+	 * A Map element collection: @MapKeyColumn is the column of the key, @Column the one of the value.
+	 */
+	@Getter(AccessLevel.NONE)
+	@ElementCollection
+	@CollectionTable(name = "character_resource_uses", joinColumns = @JoinColumn(name = "character_id"))
+	@MapKeyColumn(name = "resource_key")
+	@Column(name = "used", nullable = false)
+	private Map<String, Integer> resourceUses = new HashMap<>();
+
+	/** Keys of the active effects of the automated features (e.g. RAGE). */
+	@Getter(AccessLevel.NONE)
+	@ElementCollection
+	@CollectionTable(name = "character_active_effects", joinColumns = @JoinColumn(name = "character_id"))
+	@Column(name = "effect_key", nullable = false)
+	private Set<String> activeEffects = new HashSet<>();
+
+	/**
 	 * Optimistic lock: Hibernate adds "where version = ?" to every UPDATE and increments it.
 	 * This alone only protects the current transaction; the service also compares the version
 	 * the client sent.
@@ -359,6 +383,57 @@ public class CharacterEntity {
 
 	public void setExtraSpellSlots(List<Integer> extra) {
 		extraSpellSlots = toArray(extra);
+	}
+
+	public Map<String, Integer> getResourceUses() {
+		return Collections.unmodifiableMap(resourceUses);
+	}
+
+	public int resourceUsed(String key) {
+		return resourceUses.getOrDefault(key, 0);
+	}
+
+	/**
+	 * 0 removes the entry. The map is changed only when the value differs: Hibernate compares the
+	 * old and the new value of a put by reference, so an equal Integer above 127 (not cached) would
+	 * mark the collection dirty, and a dirty collection increments the version.
+	 */
+	public void setResourceUsed(String key, int used) {
+		if (used == 0) {
+			resourceUses.remove(key);
+		} else if (!Objects.equals(resourceUses.get(key), used)) {
+			resourceUses.put(key, used);
+		}
+	}
+
+	/** Replaces every entry, changing only those that differ (see {@link #setResourceUsed}). */
+	public void replaceResourceUses(Map<String, Integer> uses) {
+		resourceUses.keySet().removeIf(key -> !uses.containsKey(key));
+		uses.forEach(this::setResourceUsed);
+	}
+
+	/** Spent uses back to 0 for the matching keys (a rest). */
+	public void rechargeResources(Predicate<String> keys) {
+		resourceUses.keySet().removeIf(keys);
+	}
+
+	public Set<String> getActiveEffects() {
+		return Collections.unmodifiableSet(activeEffects);
+	}
+
+	/** Idempotent. */
+	public void startEffect(String key) {
+		activeEffects.add(key);
+	}
+
+	/** Idempotent: ending an effect not active changes nothing. */
+	public void endEffect(String key) {
+		activeEffects.remove(key);
+	}
+
+	/** Ends every effect but the kept ones (the long rest keeps Fiendish Resilience). */
+	public void endEffectsExcept(Predicate<String> kept) {
+		activeEffects.removeIf(kept.negate());
 	}
 
 	private static List<Integer> toList(int[] values) {

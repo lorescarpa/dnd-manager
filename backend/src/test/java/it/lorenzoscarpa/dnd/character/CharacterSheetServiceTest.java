@@ -116,7 +116,7 @@ class CharacterSheetServiceTest {
 		assertThat(sheet.getConcentration()).isNull();
 		assertThat(sheet.getSpellSlots()).isEmpty();
 		assertThat(sheet.getPactMagic()).isNull();
-		assertThat(sheet.getResources()).isEmpty();
+		assertThat(sheet.getResources()).isNotEmpty().allSatisfy(resource -> assertThat(resource.getUsed()).isZero());
 		assertThat(sheet.getActiveEffects()).isEmpty();
 		assertThat(sheet.getVitalStatus()).isEqualTo(VitalStatus.CONSCIOUS);
 	}

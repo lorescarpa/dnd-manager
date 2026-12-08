@@ -36,13 +36,15 @@ public class CharacterService {
 	private final UserRepository userRepository;
 	private final SrdCatalog srdCatalog;
 	private final CharacterSpellDataLoader spellDataLoader;
+	private final CharacterFeatureDataLoader featureDataLoader;
 
 	CharacterService(CharacterRepository characterRepository, UserRepository userRepository, SrdCatalog srdCatalog,
-			CharacterSpellDataLoader spellDataLoader) {
+			CharacterSpellDataLoader spellDataLoader, CharacterFeatureDataLoader featureDataLoader) {
 		this.characterRepository = characterRepository;
 		this.userRepository = userRepository;
 		this.srdCatalog = srdCatalog;
 		this.spellDataLoader = spellDataLoader;
+		this.featureDataLoader = featureDataLoader;
 	}
 
 	@Transactional(readOnly = true)
@@ -63,13 +65,14 @@ public class CharacterService {
 		// After the defaults: the rules check the character as it will be saved.
 		CharacterSpellData spellData = replaceSpellsAndValidate(character,
 				CharacterMapper.toFeatureChoices(request.getFeatureChoices()), CharacterMapper.toSpells(request.getSpells()));
-		return CharacterMapper.toSheet(characterRepository.saveAndFlush(character), spellData);
+		return CharacterMapper.toSheet(characterRepository.saveAndFlush(character), spellData,
+				featureDataLoader.load(character));
 	}
 
 	@Transactional(readOnly = true)
 	public CharacterSheet get(UUID characterId, UUID userId) {
 		CharacterEntity character = findReadable(characterId, userId);
-		return CharacterMapper.toSheet(character, spellDataLoader.load(character));
+		return CharacterMapper.toSheet(character, spellDataLoader.load(character), featureDataLoader.load(character));
 	}
 
 	@Transactional
@@ -88,6 +91,9 @@ public class CharacterService {
 		CharacterSpellData spellData = replaceSpellsAndValidate(character,
 				CharacterMapper.toFeatureChoices(request.getFeatureChoices()), CharacterMapper.toSpells(request.getSpells()));
 		clampSlots(character, spellData);
+		CharacterFeatureData featureData = featureDataLoader.load(character);
+		// As the slots: uses spent are counters, so a lower maximum does not make the PUT fail.
+		character.replaceResourceUses(ResourceRules.clampUses(character.getResourceUses(), featureData.resources()));
 		try {
 			// Change made during this transaction: @Version detects it when the UPDATE runs.
 			// Flushing now (not at commit) lets us catch it here, and gives the response the new
@@ -96,7 +102,7 @@ public class CharacterService {
 		} catch (OptimisticLockingFailureException e) {
 			throw new CharacterVersionConflictException();
 		}
-		return CharacterMapper.toSheet(character, spellData);
+		return CharacterMapper.toSheet(character, spellData, featureData);
 	}
 
 	/** Child rows are deleted too; the campaign link is a column of the character itself. */

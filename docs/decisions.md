@@ -244,3 +244,11 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   (`features[].dice`, `features[].saveDc`), non in campi dedicati della scheda.
 - **Contatori**: `Resource.max` è null per le risorse senza massimo che contano gli usi (Ira
   implacabile, Sovraccarico).
+- **Stato salvato dei privilegi** (V9): si salvano solo gli usi spesi delle risorse e gli effetti
+  attivi, con chiavi testuali nel formato di `CatalogKey` (alcune dipendono dalle scelte: suppliche,
+  tipo di Resilienza immonda). Nessuna riga vuol dire 0 usi spesi. Quali risorse ha il personaggio,
+  con massimo e recupero, lo calcola il backend da classe, sottoclasse, livello, razza, modificatori
+  e scelte. Quando la scheda cambia, gli usi spesi scendono al nuovo massimo e quelli delle risorse
+  che il personaggio non ha più si cancellano, come per gli slot.
+- **Percezione del divino con massimo 0**: con mod. CAR ≤ −1 il massimo è 0 e la risorsa resta
+  nella scheda, così l'utente vede che non ha usi.

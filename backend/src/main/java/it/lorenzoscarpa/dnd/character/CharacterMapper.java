@@ -17,6 +17,7 @@ import it.lorenzoscarpa.dnd.api.model.DiceRoll;
 import it.lorenzoscarpa.dnd.api.model.InventoryItem;
 import it.lorenzoscarpa.dnd.api.model.InventoryItemRequest;
 import it.lorenzoscarpa.dnd.api.model.PactMagic;
+import it.lorenzoscarpa.dnd.api.model.Resource;
 import it.lorenzoscarpa.dnd.api.model.SpellDamage;
 import it.lorenzoscarpa.dnd.api.model.SpellEffect;
 import it.lorenzoscarpa.dnd.api.model.SpellSlotLevel;
@@ -145,9 +146,11 @@ final class CharacterMapper {
 	/**
 	 * The entity must already be flushed: id, version and timestamps are set by then.
 	 *
-	 * @param spellData the catalog data of the spells of this character, as saved
+	 * @param spellData   the catalog data of the spells of this character, as saved
+	 * @param featureData the resources of the automated features of this character, as saved
 	 */
-	static CharacterSheet toSheet(CharacterEntity entity, CharacterSpellData spellData) {
+	static CharacterSheet toSheet(CharacterEntity entity, CharacterSpellData spellData,
+			CharacterFeatureData featureData) {
 		AbilityScores scores = entity.getAbilityScores();
 		CharacterClass characterClass = entity.getCharacterClass();
 		Subclass subclass = entity.getSubclass();
@@ -208,8 +211,12 @@ final class CharacterMapper {
 				.pactMagic(SpellSlotRules.pactSlots(characterClass, spellData.table())
 						.map(pact -> new PactMagic(pact.level(), pact.max(), entity.getPactSlotsUsed()))
 						.orElse(null))
-				.resources(List.of()) // come with the automated features
-				.activeEffects(List.of()) // come with the automated features
+				.resources(featureData.resources().stream()
+						.map(resource -> new Resource(resource.key(), resource.name(), resource.max(),
+								entity.resourceUsed(resource.key()),
+								convert(resource.recharge(), it.lorenzoscarpa.dnd.api.model.Recharge.class)))
+						.toList())
+				.activeEffects(entity.getActiveEffects().stream().sorted().toList())
 				.version(Math.toIntExact(entity.getVersion()))
 				.createdAt(entity.getCreatedAt().atOffset(ZoneOffset.UTC))
 				.updatedAt(entity.getUpdatedAt().atOffset(ZoneOffset.UTC))
