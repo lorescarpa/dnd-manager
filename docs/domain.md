@@ -208,7 +208,13 @@ Lo stesso bonus per i check non competenti vale per l'iniziativa, che è un chec
   all'elenco ampliato della sottoclasse, e il suo livello non può superare quello degli slot che il
   personaggio può avere. I limiti di trucchetti, incantesimi conosciuti e incantesimi preparati
   dipendono da classe, livello e caratteristica da incantatore (dati SRD). Il bardo può scegliere
-  incantesimi di qualsiasi lista con Segreti magici.
+  incantesimi di qualsiasi lista con Segreti magici. Oltre ai limiti:
+  - il druido del Circolo della Terra ha un trucchetto in più dal 2° livello;
+  - il warlock con il Patto del tomo sceglie 3 trucchetti di qualsiasi lista;
+  - il warlock con la supplica Book of Ancient Secrets sceglie rituali di qualsiasi lista, di
+    livello non superiore a ⌈livello / 2⌉, che può lanciare solo come rituali;
+  - il warlock sceglie un incantesimo da warlock per ogni livello di Arcano mistico (6° dall'11°
+    livello, 7° dal 13°, 8° dal 15°, 9° dal 17°), che si lancia solo con Arcano mistico.
 - Se un cambio della scheda (livello, classe, caratteristiche) rende non validi dati salvati
   (sottoclasse, maestria, scelte, incantesimi), la PUT viene rifiutata finché l'utente
   non li corregge. Gli slot e le risorse usati oltre il nuovo massimo vengono riportati al massimo.
@@ -352,14 +358,14 @@ scelti, Attacco furtivo già usato nel turno, risultati dei tiri, registro del c
 Ogni classe ha una tabella con i privilegi SRD della classe e della sua sottoclasse; le razze hanno
 una tabella comune.
 
-| Colonna    | Significato                                                                                   |
-| ---------- | --------------------------------------------------------------------------------------------- |
-| Privilegio | chiave SRD (`srd_features`); per le razze il nome del tratto                                  |
-| Liv.       | livello di classe da cui il personaggio lo ha                                                 |
+| Colonna    | Significato                                                                                                                                                                                                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Privilegio | chiave SRD (`srd_features`); per le razze il nome del tratto                                                                                                                                                                                                                                                                                            |
+| Liv.       | livello di classe da cui il personaggio lo ha                                                                                                                                                                                                                                                                                                           |
 | Tipo       | PASSIVO: cambia i calcoli senza azioni (es. Movimento veloce) · RISORSA: definisce una risorsa usata da altri privilegi · USO: applica subito il suo effetto (es. Recuperare energie) · EFFETTO: si attiva, dura più turni e cambia i calcoli finché è attivo, salvato in `activeEffects` (es. Ira) · DESCRITTIVO: solo mostrato con la descrizione SRD |
-| Costo      | `ActionCost`: ACTION, BONUS_ACTION, REACTION, FREE, PASSIVE                                   |
-| Risorsa    | chiave (`CatalogKey`) e massimo per livello; — se senza limite                                |
-| Recupero   | SHORT_REST (vale anche il riposo lungo), LONG_REST, —                                         |
+| Costo      | `ActionCost`: ACTION, BONUS_ACTION, REACTION, FREE, PASSIVE                                                                                                                                                                                                                                                                                             |
+| Risorsa    | chiave (`CatalogKey`) e massimo per livello; — se senza limite                                                                                                                                                                                                                                                                                          |
+| Recupero   | SHORT_REST (vale anche il riposo lungo), LONG_REST, —                                                                                                                                                                                                                                                                                                   |
 
 Sotto ogni tabella ci sono le regole dei privilegi PASSIVO, USO ed EFFETTO: cosa calcolano, dati
 richiesti, casi rifiutati (`422`), cosa cambia nello stato salvato, quando terminano.
@@ -439,6 +445,85 @@ Regole comuni:
 - Campione primordiale: come per gli aumenti di caratteristica, l'utente aggiorna i punteggi (fino
   a 24).
 
+#### Bardo
+
+| Privilegio                             | Liv.         | Tipo        | Costo            | Risorsa                              | Recupero                     |
+| -------------------------------------- | ------------ | ----------- | ---------------- | ------------------------------------ | ---------------------------- |
+| bardic-inspiration-d6, -d8, -d10, -d12 | 1, 5, 10, 15 | USO         | BONUS_ACTION     | BARDIC_INSPIRATION: max(1, mod. CAR) | LONG_REST; SHORT_REST dal 5° |
+| jack-of-all-trades                     | 2            | PASSIVO     | PASSIVE          | —                                    | —                            |
+| song-of-rest-d6, -d8, -d10, -d12       | 2, 9, 13, 17 | PASSIVO     | nel riposo breve | —                                    | —                            |
+| bonus-proficiencies                    | 3            | DESCRITTIVO | PASSIVE          | —                                    | —                            |
+| cutting-words                          | 3            | USO         | REACTION         | 1 BARDIC_INSPIRATION                 | —                            |
+| font-of-inspiration                    | 5            | PASSIVO     | PASSIVE          | —                                    | —                            |
+| countercharm                           | 6            | DESCRITTIVO | ACTION           | —                                    | —                            |
+| peerless-skill                         | 14           | USO         | FREE             | 1 BARDIC_INSPIRATION                 | —                            |
+| superior-inspiration                   | 20           | DESCRITTIVO | PASSIVE          | —                                    | —                            |
+
+- Ispirazione bardica, Parole taglienti e Abilità impareggiabile consumano un uso; il dado (d6, d8
+  dal 5°, d10 dal 10°, d12 dal 15°) è mostrato nella scheda.
+- Factotum: vedi "Bonus di competenza di un'abilità".
+- Fonte d'ispirazione: dal 5° l'ispirazione si recupera anche con il riposo breve.
+- Canto di riposo: nel riposo breve, chi spende almeno un dado vita cura in più il risultato del
+  dado del bardo. Il bardo può essere un altro personaggio del gruppo, quindi il risultato arriva
+  come dato del riposo (`songOfRestRoll`, tra 1 e 12) senza controllare il tipo di dado.
+- Competenze bonus: le aggiunge l'utente alle competenze della scheda.
+- Ispirazione superiore: l'utente recupera l'uso impostando a mano gli usi spesi.
+
+#### Chierico
+
+| Privilegio                                           | Liv.             | Tipo        | Costo   | Risorsa                                | Recupero   |
+| ---------------------------------------------------- | ---------------- | ----------- | ------- | -------------------------------------- | ---------- |
+| disciple-of-life                                     | 1                | PASSIVO     | PASSIVE | —                                      | —          |
+| bonus-proficiency                                    | 1                | DESCRITTIVO | PASSIVE | —                                      | —          |
+| channel-divinity-1-rest, -2-rest, -3-rest            | 2, 6, 18         | RISORSA     | PASSIVE | CHANNEL_DIVINITY: 1 (2), 2 (6), 3 (18) | SHORT_REST |
+| channel-divinity-turn-undead                         | 2                | USO         | ACTION  | 1 CHANNEL_DIVINITY                     | —          |
+| channel-divinity-preserve-life                       | 2                | USO         | ACTION  | 1 CHANNEL_DIVINITY                     | —          |
+| destroy-undead-cr-1-2-or-below … cr-4-or-below       | 5, 8, 11, 14, 17 | DESCRITTIVO | PASSIVE | —                                      | —          |
+| blessed-healer                                       | 6                | DESCRITTIVO | PASSIVE | —                                      | —          |
+| divine-strike                                        | 8                | PASSIVO     | PASSIVE | —                                      | —          |
+| divine-intervention, divine-intervention-improvement | 10, 20           | DESCRITTIVO | ACTION  | —                                      | —          |
+| supreme-healing                                      | 17               | PASSIVO     | PASSIVE | —                                      | —          |
+
+- Discepolo della vita: negli incantesimi di 1° livello o superiore che curano, la cura del
+  `SpellEffect` ha + 2 + il livello di lancio.
+- Guarigione suprema: i dadi di cura degli incantesimi sono al massimo; nel `SpellEffect`
+  diventano un valore fisso.
+- Preservare la vita: dato richiesto i PF che il chierico assegna a sé stesso. La distribuzione
+  del totale (5 × livello) agli altri la gestisce l'utente; il backend cura il chierico solo fino a
+  metà dei suoi PF massimi effettivi. `422` se i PF chiesti superano 5 × livello.
+- Scacciare non morti consuma l'uso; la CD è quella degli incantesimi. La soglia di Distruggere non
+  morti è descrittiva.
+- Colpo divino: 1d8 radiosi (2d8 dal 14°) mostrati sugli attacchi con arma; il client li aggiunge
+  una volta per turno.
+- Guaritore benedetto: il frontend propone la cura di 2 + livello dell'incantesimo quando il
+  chierico cura un'altra creatura.
+- Intervento divino: il tiro di d100 e l'attesa di 7 giorni li gestiscono l'utente e il frontend.
+
+#### Druido
+
+| Privilegio                                                         | Liv.    | Tipo        | Costo            | Risorsa                          | Recupero   |
+| ------------------------------------------------------------------ | ------- | ----------- | ---------------- | -------------------------------- | ---------- |
+| druidic                                                            | 1       | DESCRITTIVO | PASSIVE          | —                                | —          |
+| wild-shape-cr-1-4-…, wild-shape-cr-1-2-…, wild-shape-cr-1-or-below | 2, 4, 8 | EFFETTO     | ACTION           | WILD_SHAPE: 2; senza limite (20) | SHORT_REST |
+| natural-recovery                                                   | 2       | USO         | nel riposo breve | NATURAL_RECOVERY: 1              | LONG_REST  |
+| druid-lands-stride                                                 | 6       | DESCRITTIVO | PASSIVE          | —                                | —          |
+| natures-ward                                                       | 10      | PASSIVO     | PASSIVE          | —                                | —          |
+| natures-sanctuary                                                  | 14      | DESCRITTIVO | PASSIVE          | —                                | —          |
+| druid-timeless-body                                                | 18      | DESCRITTIVO | PASSIVE          | —                                | —          |
+| beast-spells                                                       | 18      | PASSIVO     | PASSIVE          | —                                | —          |
+| archdruid                                                          | 20      | PASSIVO     | PASSIVE          | —                                | —          |
+
+- Forma selvatica (effetto `WILD_SHAPE`): le statistiche della bestia sono fuori scope; i PF della
+  bestia li gestisce l'utente e, quando la forma scende a 0 PF, i danni in eccesso si inviano con le
+  normali azioni di danno. Con l'effetto attivo non si lanciano incantesimi (`422`), salvo con
+  Incantesimi bestiali. Termina a richiesta, a 0 PF, alla morte e con il riposo lungo. Arcidruido:
+  usi senza limite.
+- Recupero naturale: è lo `slotRecovery` del riposo breve, una volta per riposo lungo. La somma dei
+  livelli non supera ⌈livello / 2⌉, nessuno slot di 6° livello o superiore, solo slot spesi;
+  altrimenti `422`.
+- Protezione della natura: immunità ai danni da veleno.
+- Il trucchetto bonus e gli incantesimi del circolo seguono la regola "Incantesimi del personaggio".
+
 #### Guerriero
 
 | Privilegio                                   | Liv.      | Tipo        | Costo        | Risorsa                            | Recupero   |
@@ -507,6 +592,29 @@ Regole comuni:
 - Elusione e Schivata prodigiosa: le applica il frontend alla quantità di danno (vedi "Danni e punti
   ferita").
 - Colpo di fortuna consuma solo l'uso.
+
+#### Mago
+
+| Privilegio          | Liv. | Tipo        | Costo            | Risorsa                          | Recupero  |
+| ------------------- | ---- | ----------- | ---------------- | -------------------------------- | --------- |
+| arcane-recovery     | 1    | USO         | nel riposo breve | ARCANE_RECOVERY: 1               | LONG_REST |
+| evocation-savant    | 2    | DESCRITTIVO | PASSIVE          | —                                | —         |
+| sculpt-spells       | 2    | DESCRITTIVO | PASSIVE          | —                                | —         |
+| potent-cantrip      | 6    | DESCRITTIVO | PASSIVE          | —                                | —         |
+| empowered-evocation | 10   | PASSIVO     | PASSIVE          | —                                | —         |
+| overchannel         | 14   | USO         | nel lancio       | OVERCHANNEL: contatore degli usi | LONG_REST |
+| spell-mastery       | 18   | DESCRITTIVO | PASSIVE          | —                                | —         |
+| signature-spell     | 20   | DESCRITTIVO | PASSIVE          | —                                | —         |
+
+- Recupero arcano: stesse regole del Recupero naturale del druido.
+- Invocazione potenziata: negli incantesimi di scuola Evocazione del mago, il mod. INT si somma
+  alla prima voce di danno del `SpellEffect`.
+- Sovraccarico: si chiede con il lancio (`overchannel`, incantesimi di livello 1–5 che fanno danni)
+  e i dadi di danno sono al massimo. Dal secondo uso prima del riposo lungo, la risposta indica
+  anche i dadi necrotici che il mago subisce (2d12 per livello dell'incantesimo, + 1d12 per livello
+  a ogni uso successivo), che il frontend applica con l'azione di danno.
+- Maestria negli incantesimi e Incantesimo distintivo richiedono scelte di incantesimi che il
+  catalogo non ha: sono descrittivi e l'utente corregge a mano slot e risorse.
 
 #### Monaco
 
@@ -624,11 +732,18 @@ Regole comuni:
 
 #### Stregone
 
-| Privilegio                             | Liv. | Tipo    | Costo        | Risorsa                         | Recupero  |
-| -------------------------------------- | ---- | ------- | ------------ | ------------------------------- | --------- |
-| font-of-magic                          | 2    | RISORSA | PASSIVE      | SORCERY_POINTS: pari al livello | LONG_REST |
-| flexible-casting-creating-spell-slots  | 2    | USO     | BONUS_ACTION | SORCERY_POINTS                  | —         |
-| flexible-casting-converting-spell-slot | 2    | USO     | BONUS_ACTION | uno slot incantesimo            | —         |
+| Privilegio                             | Liv.      | Tipo               | Costo        | Risorsa                            | Recupero  |
+| -------------------------------------- | --------- | ------------------ | ------------ | ---------------------------------- | --------- |
+| draconic-resilience                    | 1         | DESCRITTIVO        | PASSIVE      | —                                  | —         |
+| dragon-ancestor-* (10 opzioni)         | 1         | DESCRITTIVO        | PASSIVE      | —                                  | —         |
+| font-of-magic                          | 2         | RISORSA            | PASSIVE      | SORCERY_POINTS: pari al livello    | LONG_REST |
+| flexible-casting-creating-spell-slots  | 2         | USO                | BONUS_ACTION | SORCERY_POINTS                     | —         |
+| flexible-casting-converting-spell-slot | 2         | USO                | BONUS_ACTION | uno slot incantesimo               | —         |
+| metamagic-1, -2, -3 (8 opzioni)        | 3, 10, 17 | USO                | nel lancio   | SORCERY_POINTS                     | —         |
+| elemental-affinity                     | 6         | PASSIVO ed EFFETTO | FREE         | 1 SORCERY_POINTS per la resistenza | —         |
+| dragon-wings                           | 14        | DESCRITTIVO        | BONUS_ACTION | —                                  | —         |
+| draconic-presence                      | 18        | USO                | ACTION       | 5 SORCERY_POINTS                   | —         |
+| sorcerous-restoration                  | 20        | PASSIVO            | PASSIVE      | —                                  | —         |
 
 **Magia flessibile**
 
@@ -640,6 +755,55 @@ Regole comuni:
   perdono). `422` se non c'è uno slot libero.
 - Gli slot creati spariscono con il riposo lungo (vedi "Riposi").
 
+**Altri privilegi**
+
+- Resilienza draconica: i PF in più li include l'utente in `maxHp`; la CA è descrittiva.
+- Metamagia: si chiede con il lancio (`metamagic`, elenco delle opzioni usate). Costi: Careful,
+  Distant, Empowered, Extended e Subtle 1 punto; Quickened 2; Heightened 3; Twinned pari al livello
+  dell'incantesimo (1 per i trucchetti). `422` se l'opzione non è tra le scelte del personaggio o se
+  i punti non bastano. Gli effetti (ritiri, gittata, tempo di lancio) li gestisce il frontend.
+- Affinità elementale: il mod. CAR si somma alla prima voce di danno del tipo dell'antenato
+  draconico (dalla scelta di `dragon-ancestor`). Spendendo 1 punto si attiva l'effetto
+  `ELEMENTAL_AFFINITY`, resistenza a quel tipo; termina a richiesta e con il riposo lungo.
+- Presenza draconica: consuma i punti e termina la concentrazione attuale; la sua concentrazione
+  non è un incantesimo e non si salva.
+- Ripristino stregonesco: il riposo breve restituisce 4 punti stregoneria.
+
+#### Warlock
+
+| Privilegio                                             | Liv.           | Tipo        | Costo              | Risorsa                                | Recupero   |
+| ------------------------------------------------------ | -------------- | ----------- | ------------------ | -------------------------------------- | ---------- |
+| dark-ones-blessing                                     | 1              | DESCRITTIVO | FREE               | —                                      | —          |
+| eldritch-invocations (32 opzioni)                      | 2              | vedi sotto  | —                  | —                                      | —          |
+| pact-of-the-blade, pact-of-the-chain, pact-of-the-tome | 3              | DESCRITTIVO | —                  | —                                      | —          |
+| dark-ones-own-luck                                     | 6              | USO         | FREE               | DARK_ONES_OWN_LUCK: 1                  | SHORT_REST |
+| fiendish-resilience                                    | 10             | EFFETTO     | nei riposi         | —                                      | —          |
+| mystic-arcanum-6th-level … 9th-level                   | 11, 13, 15, 17 | USO         | come l'incantesimo | MYSTIC_ARCANUM_6 … MYSTIC_ARCANUM_9: 1 | LONG_REST  |
+| hurl-through-hell                                      | 14             | USO         | FREE               | HURL_THROUGH_HELL: 1                   | LONG_REST  |
+| eldritch-master                                        | 20             | USO         | 1 minuto           | ELDRITCH_MASTER: 1                     | LONG_REST  |
+
+- Benedizione dell'oscuro: il frontend propone PF temporanei pari a mod. CAR + livello (minimo 1)
+  con l'azione esistente.
+- Fortuna dell'oscuro e Scagliare all'inferno consumano solo l'uso; i dadi sono nella descrizione.
+- Resilienza immonda: il tipo di danno si sceglie nei riposi (`fiendishResilience`). Effetto
+  `FIENDISH_RESILIENCE_<TIPO>`, resistenza a quel tipo; dura finché l'utente non ne sceglie un
+  altro, anche dopo il riposo lungo (eccezione alla regola dei riposi).
+- Arcano mistico: metodo di lancio `MYSTIC_ARCANUM`; consuma l'uso del livello dell'incantesimo, che
+  è anche il livello di lancio.
+- Maestro mistico: azzera gli slot del patto usati.
+- Suppliche:
+  - Agonizing Blast: mod. CAR ai danni di Eldritch Blast. Thirsting Blade: 2 attacchi per azione
+    Attacco. Book of Ancient Secrets: rituali (vedi "Incantesimi del personaggio").
+  - Suppliche che concedono un incantesimo, lanciato con il metodo `INVOCATION` e la supplica nel
+    campo `feature` (l'incantesimo non deve essere tra quelli del personaggio): a volontà, senza
+    consumare nulla, Armor of Shadows, Ascendant Step, Beast Speech, Chains of Carceri, Eldritch
+    Sight, Fiendish Vigor, Mask of Many Faces, Master of Myriad Forms, Misty Visions, Otherworldly
+    Leap, Visions of Distant Realms e Whispers of the Grave; una volta per riposo lungo, con uno slot
+    del patto e un uso (`<SUPPLICA>`: 1, LONG_REST), Bewitching Whispers, Dreadful Word, Minions of
+    Chaos, Mire the Mind, Sculptor of Flesh, Sign of Ill Omen e Thief of Five Fates.
+  - Le altre sono DESCRITTIVE; le competenze di Beguiling Influence le aggiunge l'utente.
+
+
 ### Riposi
 
 - **Riposo breve**: l'utente può spendere dadi vita; per ognuno recupera il risultato del dado più il
@@ -649,7 +813,7 @@ Regole comuni:
 - **Riposo lungo**: richiede almeno 1 PF. PF al massimo, PF temporanei a 0, recupero di dadi vita
   spesi pari alla metà dei dadi totali (minimo 1), tutti gli slot e tutte le risorse, slot extra
   azzerati, indebolimento ridotto di 1, tiri contro la morte azzerati, fine della concentrazione e
-  degli effetti attivi.
+  degli effetti attivi (salvo Resilienza immonda del warlock).
 
 ## Dati di riferimento SRD
 
@@ -684,7 +848,8 @@ I dati di riferimento SRD sono leggibili da qualsiasi utente autenticato.
 - Contenuti non presenti nell'SRD 5.1: si inseriscono solo come privilegi personalizzati, senza
   effetti automatici.
 - Mostri, incontri e bersagli: gli effetti di attacchi e incantesimi sui bersagli non vengono
-  applicati; Forma selvatica traccia usi e durata ma non le statistiche della bestia.
+  applicati; Forma selvatica traccia gli usi e l'effetto attivo, non le statistiche, i PF e la
+  durata della bestia.
 - Iniziativa condivisa del party, turni gestiti dal DM, aggiornamenti in tempo reale.
 - Calcolo della CA dall'equipaggiamento (la CA resta inserita dall'utente), oggetti magici, catalogo
   dell'equipaggiamento oltre alle armi, talenti, background, ingombro.

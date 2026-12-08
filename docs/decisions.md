@@ -195,3 +195,18 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   l'Ira finisce, anche con il riposo lungo (prima della riduzione del riposo).
 - **Dati di classe da importare**: oltre a `class_specific`, la proprietà `monk` delle armi, finora
   ignorata, che serve ad Arti marziali.
+- **Incantesimi oltre i limiti**: il trucchetto in più del Circolo della Terra, i 3 trucchetti del
+  Patto del tomo, i rituali di Book of Ancient Secrets e gli incantesimi di Arcano mistico si
+  aggiungono ai limiti di classe; la regola "Incantesimi del personaggio" li elenca.
+- **Suppliche che concedono incantesimi**: nuovo metodo di lancio `INVOCATION`, con la supplica nel
+  campo `feature`. L'incantesimo non deve essere tra quelli del personaggio; quelle a volontà non
+  consumano nulla, le altre consumano uno slot del patto e un uso per riposo lungo.
+- **Maestria negli incantesimi e Incantesimo distintivo**: descrittivi, perché richiedono scelte di
+  incantesimi che il catalogo non registra; l'utente corregge a mano slot e risorse.
+- **Nuovi dati nelle richieste**: `songOfRestRoll` e `fiendishResilience` nei riposi, `metamagic` e
+  `overchannel` nel lancio. Il risultato del Canto di riposo arriva già tirato perché il bardo può
+  essere un altro personaggio.
+- **Forma selvatica**: solo un effetto marcatore (`WILD_SHAPE`), senza statistiche né PF della
+  bestia; i danni in eccesso si inviano con le normali azioni di danno.
+- **Resilienza immonda**: l'effetto resta dopo il riposo lungo finché l'utente non sceglie un altro
+  tipo; è l'unica eccezione alla fine degli effetti attivi nel riposo lungo.
