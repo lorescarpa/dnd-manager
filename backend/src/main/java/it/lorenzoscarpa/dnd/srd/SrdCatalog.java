@@ -73,6 +73,18 @@ public class SrdCatalog {
 				.collect(Collectors.toMap(CatalogSpell::key, Function.identity()));
 	}
 
+	/** The spell with its dice, for casting it; empty if the key is not an SRD spell. */
+	@Transactional(readOnly = true)
+	public Optional<CatalogSpellDetails> spellDetails(String key) {
+		return spellRepository.findById(key).map(spell -> new CatalogSpellDetails(toCatalogSpell(spell),
+				spell.isRitual(), spell.isConcentration(), spell.getAttackKind(), spell.getSaveAbility(),
+				spell.getDice().stream()
+						.map(dice -> new CatalogSpellDice(dice.getEffect(), dice.getPosition(), dice.getDamageType(),
+								dice.getScaling(), dice.getLevel(), dice.getDiceCount(), dice.getDie(),
+								dice.getBonus(), dice.isAddsModifier()))
+						.toList()));
+	}
+
 	/** Spells given by the subclass (none for most), sorted by spell key. */
 	@Transactional(readOnly = true)
 	public List<CatalogSubclassSpell> subclassSpells(Subclass subclass) {

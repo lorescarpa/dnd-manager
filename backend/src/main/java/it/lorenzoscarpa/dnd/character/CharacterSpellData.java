@@ -14,7 +14,8 @@ import java.util.Optional;
  * @param table          the class table at the character level; empty for the classes without spells
  * @param spells         the saved (or requested) spells found in the catalog, by key
  * @param subclassSpells the spells given by the subclass, at any level
+ * @param concentration  the spell the character is concentrating on; empty if none
  */
 record CharacterSpellData(Optional<CatalogSpellcasting> table, Map<String, CatalogSpell> spells,
-		List<CatalogSubclassSpell> subclassSpells) {
+		List<CatalogSubclassSpell> subclassSpells, Optional<CatalogSpell> concentration) {
 }

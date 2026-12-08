@@ -3,6 +3,8 @@ package it.lorenzoscarpa.dnd.srd;
 import it.lorenzoscarpa.dnd.character.AbilityKey;
 import it.lorenzoscarpa.dnd.character.AttackKind;
 import it.lorenzoscarpa.dnd.character.CharacterClass;
+import it.lorenzoscarpa.dnd.character.DamageType;
+import it.lorenzoscarpa.dnd.character.Die;
 import it.lorenzoscarpa.dnd.character.Subclass;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -108,6 +110,42 @@ public class SrdSpellEntity {
 	@Fetch(FetchMode.SUBSELECT)
 	@CollectionTable(name = "srd_subclass_spells", joinColumns = @JoinColumn(name = "spell_key"))
 	private List<SubclassGrant> subclassGrants = new ArrayList<>();
+
+	/** Damage and healing dice by level; read only when a spell is cast (lazy, as every collection). */
+	@ElementCollection
+	@CollectionTable(name = "srd_spell_dice", joinColumns = @JoinColumn(name = "spell_key"))
+	private List<Dice> dice = new ArrayList<>();
+
+	@Embeddable
+	@Getter
+	@NoArgsConstructor(access = AccessLevel.PROTECTED)
+	public static class Dice {
+
+		@Enumerated(EnumType.STRING)
+		private CatalogSpellDice.Effect effect;
+
+		private int position;
+
+		@Enumerated(EnumType.STRING)
+		@Column(name = "damage_type")
+		private DamageType damageType;
+
+		@Enumerated(EnumType.STRING)
+		private CatalogSpellDice.Scaling scaling;
+
+		private int level;
+
+		@Column(name = "dice_count")
+		private int diceCount;
+
+		@Enumerated(EnumType.STRING)
+		private Die die;
+
+		private int bonus;
+
+		@Column(name = "adds_modifier")
+		private boolean addsModifier;
+	}
 
 	@Embeddable
 	@Getter

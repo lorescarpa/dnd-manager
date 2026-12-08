@@ -4,6 +4,7 @@ import it.lorenzoscarpa.dnd.srd.CatalogSubclassSpell;
 import it.lorenzoscarpa.dnd.srd.SrdCatalog;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,9 +35,13 @@ class CharacterSpellDataLoader {
 		List<CatalogSubclassSpell> subclassSpells = subclass == null || subclass == Subclass.CUSTOM
 				? List.of()
 				: srdCatalog.subclassSpells(subclass);
+		String concentration = character.getConcentrationSpell();
 		return new CharacterSpellData(
 				srdCatalog.spellcasting(character.getCharacterClass(), character.getLevel()),
 				srdCatalog.spells(spellKeys),
-				subclassSpells);
+				subclassSpells,
+				concentration == null
+						? Optional.empty()
+						: Optional.ofNullable(srdCatalog.spells(List.of(concentration)).get(concentration)));
 	}
 }

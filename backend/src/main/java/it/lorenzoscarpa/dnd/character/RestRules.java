@@ -9,7 +9,7 @@ import java.util.List;
  * each method takes the current state and returns the new one, or throws
  * {@link RuleViolationException} when the state does not allow the rest.
  *
- * <p>Slots, pact slots, resources, concentration and active effects do not exist yet; custom
+ * <p>Resources and active effects do not exist yet; slots, concentration and custom
  * features are recharged by the service, which owns the entities.
  */
 public final class RestRules {

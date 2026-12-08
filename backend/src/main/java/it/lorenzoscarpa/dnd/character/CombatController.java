@@ -14,17 +14,14 @@ import it.lorenzoscarpa.dnd.api.model.TemporaryHpRequest;
 import it.lorenzoscarpa.dnd.api.model.UsesSpentRequest;
 import it.lorenzoscarpa.dnd.common.security.CurrentUser;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * HTTP only, as {@link CharacterController}: rules and permissions are in {@link CombatService}.
  *
  * <p>The generated interface has no default methods, so every operation of the Combat tag must be
- * here. Spell casts come with the SRD data: until then they answer 501 Not Implemented (ResponseStatusException is turned into Problem Details by the parent class
- * of ApiExceptionHandler).
+ * here.
  */
 @RestController
 public class CombatController implements CombatApi {
@@ -105,16 +102,9 @@ public class CombatController implements CombatApi {
 		return ResponseEntity.ok(combatService.longRest(id, currentUser.id()));
 	}
 
-	// ---------- later steps ----------
-
-	/** Needs the spell catalog and the spell slots (SRD phase). */
 	@Override
 	public ResponseEntity<SpellCastResult> castSpell(UUID id, SpellCastRequest request) {
-		throw notImplementedYet();
-	}
-
-	private static ResponseStatusException notImplementedYet() {
-		return new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Not implemented yet");
+		return ResponseEntity.ok(combatService.castSpell(id, request, currentUser.id()));
 	}
 
 	/** Same constant names (checked by DomainEnumsTest). */

@@ -175,13 +175,14 @@ class RestServiceTest {
 	}
 
 	@Test
-	void slotRecoveryIsRejectedUntilSpellSlotsExist() {
+	void slotRecoveryIsRejectedUntilItsUseIsTracked() {
 		ShortRestRequest request = new ShortRestRequest(List.of()).slotRecovery(List.of(new SlotRecovery(1, 1)));
 
 		assertThatExceptionOfType(InvalidCharacterException.class)
 				.isThrownBy(() -> combatService.shortRest(id, request, owner))
 				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
-						new InvalidField("slotRecovery", "spell slots are not available yet: must be empty")));
+						new InvalidField("slotRecovery",
+								"is not available yet: its use comes with the automated features; must be empty")));
 	}
 
 	@Test

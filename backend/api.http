@@ -17,6 +17,7 @@
 @characterId = {{createCharacter.response.body.$.id}}
 @campaignId = {{createCampaign.response.body.$.id}}
 @inviteCode = {{createCampaign.response.body.$.inviteCode}}
+@clericId = {{createCleric.response.body.$.id}}
 
 ######################################################################
 # Auth
@@ -273,7 +274,9 @@ Content-Type: application/json
 }
 
 ### Chierica della Vita di 3° livello: gli incantesimi di dominio compaiono nella risposta
-### con alwaysPrepared = true, senza inviarli; prepared vale solo per gli incantesimi di livello ≥ 1
+### con alwaysPrepared = true, senza inviarli; prepared vale solo per gli incantesimi di livello ≥ 1.
+### spellSlots mostra gli slot della tabella di classe (4 di 1° livello, 2 di 2°)
+# @name createCleric
 POST {{baseUrl}}/characters
 Authorization: Bearer {{playerToken}}
 Content-Type: application/json
@@ -416,7 +419,7 @@ Authorization: Bearer {{playerToken}}
 PUT {{baseUrl}}/characters/{{characterId}}/conditions/SLEEPY
 Authorization: Bearer {{playerToken}}
 
-### Termina la concentrazione (per ora nessuno è concentrato: non cambia nulla)
+### Termina la concentrazione (idempotente: il guerriero non è concentrato, non cambia nulla)
 DELETE {{baseUrl}}/characters/{{characterId}}/concentration
 Authorization: Bearer {{playerToken}}
 
@@ -448,7 +451,7 @@ Content-Type: application/json
 
 { "hitDiceRolls": [12] }
 
-### Riposo breve con recupero di slot → 400 (gli slot arrivano con i dati SRD)
+### Riposo breve con recupero di slot → 400 (l'uso di Recupero arcano arriva con i privilegi automatizzati)
 POST {{baseUrl}}/characters/{{characterId}}/short-rest
 Authorization: Bearer {{playerToken}}
 Content-Type: application/json
@@ -459,12 +462,87 @@ Content-Type: application/json
 POST {{baseUrl}}/characters/{{characterId}}/long-rest
 Authorization: Bearer {{playerToken}}
 
-### Lancia un incantesimo → 501 (arriva con i dati SRD)
+### Il guerriero lancia un incantesimo che non ha → 422
 POST {{baseUrl}}/characters/{{characterId}}/spell-casts
 Authorization: Bearer {{playerToken}}
 Content-Type: application/json
 
 { "spell": "fire-bolt", "method": "CANTRIP" }
+
+######################################################################
+# Incantesimi (la chierica della Vita creata sopra)
+######################################################################
+
+### Trucchetto: dadi al livello del personaggio, nessuno slot, la version non cambia
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "sacred-flame", "method": "CANTRIP" }
+
+### Incantesimo di dominio con uno slot di 2° livello: 2d8 + mod. SAG di cura, slot speso
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "cure-wounds", "method": "SLOT", "slotLevel": 2 }
+
+### Incantesimo a concentrazione: concentration = Bless
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "bless", "method": "SLOT", "slotLevel": 1 }
+
+### Rituale preparato: nessuno slot; la nuova concentrazione sostituisce Bless
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "detect-magic", "method": "RITUAL" }
+
+### Danni mentre è concentrata: concentrationCheckDc = max(10, danno / 2)
+POST {{baseUrl}}/characters/{{clericId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 4, "damageType": "FIRE" }
+
+### Termina la concentrazione (es. TS su Costituzione fallito)
+DELETE {{baseUrl}}/characters/{{clericId}}/concentration
+Authorization: Bearer {{playerToken}}
+
+### Hold Person non è preparato → 422
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "hold-person", "method": "SLOT", "slotLevel": 2 }
+
+### Slot di 3° livello che la chierica non ha → 422
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "cure-wounds", "method": "SLOT", "slotLevel": 3 }
+
+### SLOT senza slotLevel e incantesimo inesistente → 400 su slotLevel e spell
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "hellfire", "method": "SLOT" }
+
+### Arcano mistico → 400 (gli usi arrivano con i privilegi automatizzati)
+POST {{baseUrl}}/characters/{{clericId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "bless", "method": "MYSTIC_ARCANUM" }
+
+### Riposo lungo: tutti gli slot recuperati
+POST {{baseUrl}}/characters/{{clericId}}/long-rest
+Authorization: Bearer {{playerToken}}
 
 ### Il DM applica danni a un personaggio non in campagna → 404
 POST {{baseUrl}}/characters/{{characterId}}/damage

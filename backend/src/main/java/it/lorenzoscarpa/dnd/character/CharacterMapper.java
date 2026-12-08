@@ -8,6 +8,7 @@ import it.lorenzoscarpa.dnd.api.model.CharacterCreateRequest;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
 import it.lorenzoscarpa.dnd.api.model.CharacterSpellRequest;
 import it.lorenzoscarpa.dnd.api.model.CharacterUpdateRequest;
+import it.lorenzoscarpa.dnd.api.model.Concentration;
 import it.lorenzoscarpa.dnd.api.model.CustomFeature;
 import it.lorenzoscarpa.dnd.api.model.CustomFeatureRequest;
 import it.lorenzoscarpa.dnd.api.model.DeathSaves;
@@ -15,6 +16,10 @@ import it.lorenzoscarpa.dnd.api.model.Defenses;
 import it.lorenzoscarpa.dnd.api.model.DiceRoll;
 import it.lorenzoscarpa.dnd.api.model.InventoryItem;
 import it.lorenzoscarpa.dnd.api.model.InventoryItemRequest;
+import it.lorenzoscarpa.dnd.api.model.PactMagic;
+import it.lorenzoscarpa.dnd.api.model.SpellDamage;
+import it.lorenzoscarpa.dnd.api.model.SpellEffect;
+import it.lorenzoscarpa.dnd.api.model.SpellSlotLevel;
 import it.lorenzoscarpa.dnd.api.model.Spellcasting;
 import it.lorenzoscarpa.dnd.srd.CatalogSpell;
 import java.time.ZoneOffset;
@@ -196,9 +201,13 @@ final class CharacterMapper {
 						.successes(entity.getDeathSaveSuccesses())
 						.failures(entity.getDeathSaveFailures()))
 				.conditions(convertAll(conditions, it.lorenzoscarpa.dnd.api.model.Condition.class))
-				.concentration(null) // needs the SRD spell catalog
-				.spellSlots(List.of()) // needs the SRD class tables
-				.pactMagic(null) // needs the SRD class tables
+				.concentration(spellData.concentration()
+						.map(spell -> new Concentration(spell.key(), spell.name()))
+						.orElse(null))
+				.spellSlots(toSlotDtos(entity, spellData))
+				.pactMagic(SpellSlotRules.pactSlots(characterClass, spellData.table())
+						.map(pact -> new PactMagic(pact.level(), pact.max(), entity.getPactSlotsUsed()))
+						.orElse(null))
 				.resources(List.of()) // come with the automated features
 				.activeEffects(List.of()) // come with the automated features
 				.version(Math.toIntExact(entity.getVersion()))
@@ -381,6 +390,20 @@ final class CharacterMapper {
 		return spells;
 	}
 
+	/** Only the levels with at least one slot, in level order. */
+	private static List<SpellSlotLevel> toSlotDtos(CharacterEntity entity, CharacterSpellData spellData) {
+		List<Integer> max = SpellSlotRules.maxSlots(entity.getCharacterClass(), spellData.table(),
+				entity.getExtraSpellSlots());
+		List<Integer> used = entity.getSpellSlotsUsed();
+		List<SpellSlotLevel> slots = new ArrayList<>();
+		for (int i = 0; i < SpellSlotRules.LEVELS; i++) {
+			if (max.get(i) > 0) {
+				slots.add(new SpellSlotLevel(i + 1, max.get(i), used.get(i)));
+			}
+		}
+		return slots;
+	}
+
 	private static it.lorenzoscarpa.dnd.api.model.CharacterSpell spellDto(CatalogSpell data, boolean prepared,
 			boolean alwaysPrepared) {
 		return new it.lorenzoscarpa.dnd.api.model.CharacterSpell()
@@ -463,6 +486,30 @@ final class CharacterMapper {
 
 	private static DiceRoll diceRoll(int count, Die die, int bonus) {
 		return new DiceRoll().count(count).die(convert(die, it.lorenzoscarpa.dnd.api.model.Die.class)).bonus(bonus);
+	}
+
+	static SpellEffect toDto(SpellCastRules.Effect effect) {
+		return new SpellEffect()
+				.castLevel(effect.castLevel())
+				.attack(convertNullable(effect.attack(), it.lorenzoscarpa.dnd.api.model.AttackKind.class))
+				.attackBonus(effect.attackBonus())
+				.saveAbility(convertNullable(effect.saveAbility(), it.lorenzoscarpa.dnd.api.model.AbilityKey.class))
+				.saveDc(effect.saveDc())
+				.damage(effect.damage().stream()
+						.map(damage -> new SpellDamage()
+								.roll(toDto(damage.roll()))
+								.damageType(convertNullable(damage.damageType(),
+										it.lorenzoscarpa.dnd.api.model.DamageType.class)))
+						.toList())
+				.healing(effect.healing() == null ? null : toDto(effect.healing()));
+	}
+
+	/** The die is null for a fixed value (count 0). */
+	private static DiceRoll toDto(SpellCastRules.Dice dice) {
+		return new DiceRoll()
+				.count(dice.count())
+				.die(convertNullable(dice.die(), it.lorenzoscarpa.dnd.api.model.Die.class))
+				.bonus(dice.bonus());
 	}
 
 	// ---------- helpers: enums and collections ----------

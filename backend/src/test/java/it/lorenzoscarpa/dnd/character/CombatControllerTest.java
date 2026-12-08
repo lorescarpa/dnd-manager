@@ -15,8 +15,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import it.lorenzoscarpa.dnd.api.model.CastMethod;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
 import it.lorenzoscarpa.dnd.api.model.DamageResult;
+import it.lorenzoscarpa.dnd.api.model.DiceRoll;
+import it.lorenzoscarpa.dnd.api.model.SpellCastResult;
+import it.lorenzoscarpa.dnd.api.model.SpellDamage;
+import it.lorenzoscarpa.dnd.api.model.SpellEffect;
 import it.lorenzoscarpa.dnd.common.error.InvalidField;
 import it.lorenzoscarpa.dnd.common.security.CurrentUser;
 import it.lorenzoscarpa.dnd.common.security.SecurityTestConfig;
@@ -234,14 +239,71 @@ class CombatControllerTest {
 				.andExpect(jsonPath("$.detail").value("A dead character cannot be healed"));
 	}
 
-	// ---------- later steps ----------
+	// ---------- spell casts ----------
 
 	@Test
-	void spellCastReturns501UntilTheSrdData() throws Exception {
-		expectProblem(perform(json(post("/characters/{id}/spell-casts", CHARACTER),
-				"{ \"spell\": \"fire-bolt\", \"method\": \"CANTRIP\" }")), 501);
+	void spellCastReturnsTheSheetAndTheEffect() throws Exception {
+		SpellEffect effect = new SpellEffect()
+				.castLevel(3)
+				.attack(null)
+				.attackBonus(null)
+				.saveAbility(it.lorenzoscarpa.dnd.api.model.AbilityKey.DEX)
+				.saveDc(14)
+				.damage(List.of(new SpellDamage(new DiceRoll().count(8).die(it.lorenzoscarpa.dnd.api.model.Die.D6)
+						.bonus(0), it.lorenzoscarpa.dnd.api.model.DamageType.FIRE)))
+				.healing(null);
+		given(combatService.castSpell(eq(CHARACTER), argThat(request -> request.getSpell().equals("fireball")
+				&& request.getMethod() == CastMethod.SLOT && request.getSlotLevel() == 3), eq(USER)))
+				.willReturn(new SpellCastResult(SHEET, effect));
 
+		perform(json(post("/characters/{id}/spell-casts", CHARACTER),
+				"{ \"spell\": \"fireball\", \"method\": \"SLOT\", \"slotLevel\": 3 }"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.character.version").value(3))
+				.andExpect(jsonPath("$.effect.castLevel").value(3))
+				.andExpect(jsonPath("$.effect.attack").value(nullValue()))
+				.andExpect(jsonPath("$.effect.attackBonus").value(nullValue()))
+				.andExpect(jsonPath("$.effect.saveAbility").value("DEX"))
+				.andExpect(jsonPath("$.effect.saveDc").value(14))
+				.andExpect(jsonPath("$.effect.damage[0].roll.count").value(8))
+				.andExpect(jsonPath("$.effect.damage[0].roll.die").value("D6"))
+				.andExpect(jsonPath("$.effect.damage[0].damageType").value("FIRE"))
+				.andExpect(jsonPath("$.effect.healing").value(nullValue()));
+	}
+
+	static Stream<Arguments> invalidSpellCasts() {
+		return Stream.of(
+				Arguments.of("{ \"method\": \"CANTRIP\" }", "spell"),
+				Arguments.of("{ \"spell\": \"fire-bolt\" }", "method"),
+				Arguments.of("{ \"spell\": \"fire-bolt\", \"method\": \"PRAYER\" }", "method"),
+				Arguments.of("{ \"spell\": \"fireball\", \"method\": \"SLOT\", \"slotLevel\": 0 }", "slotLevel"),
+				Arguments.of("{ \"spell\": \"fireball\", \"method\": \"SLOT\", \"slotLevel\": 10 }", "slotLevel"),
+				Arguments.of("{ \"spell\": \"fire-bolt\", \"method\": \"CANTRIP\", \"target\": \"orc\" }", "target"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("invalidSpellCasts")
+	void invalidSpellCastReturns400OnTheField(String body, String field) throws Exception {
+		expectProblem(perform(json(post("/characters/{id}/spell-casts", CHARACTER), body)), 400)
+				.andExpect(jsonPath("$.errors[*].field").value(contains(field)));
 		verifyNoInteractions(combatService);
+	}
+
+	@Test
+	void spellCastRequiresAToken() throws Exception {
+		expectProblem(mockMvc.perform(json(post("/characters/{id}/spell-casts", CHARACTER),
+				"{ \"spell\": \"fire-bolt\", \"method\": \"CANTRIP\" }")), 401);
+		verifyNoInteractions(combatService);
+	}
+
+	@Test
+	void spellCastRuleViolationReturns422() throws Exception {
+		given(combatService.castSpell(any(), any(), any()))
+				.willThrow(new RuleViolationException("No level 3 spell slots left: 2 of 2 used"));
+
+		expectProblem(perform(json(post("/characters/{id}/spell-casts", CHARACTER),
+				"{ \"spell\": \"fireball\", \"method\": \"SLOT\", \"slotLevel\": 3 }")), 422)
+				.andExpect(jsonPath("$.detail").value("No level 3 spell slots left: 2 of 2 used"));
 	}
 
 	// ---------- helpers ----------

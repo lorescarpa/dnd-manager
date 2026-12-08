@@ -19,6 +19,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -31,7 +32,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Character sheet. Maps the {@code characters} table and its child tables (V1__init.sql).
@@ -40,8 +43,8 @@ import org.hibernate.annotations.UpdateTimestamp;
  * multiply rows (skills × saving throws × items × …). Lists use the {@link CharacterSummary}
  * projection and never touch them.
  *
- * <p>The combat state (hit dice, exhaustion, death saves, conditions) is not replaced by the
- * PUT: it changes through combat actions and rests.
+ * <p>The combat state (hit dice, exhaustion, death saves, conditions, slots, concentration) is not
+ * replaced by the PUT: it changes through combat actions and rests.
  *
  * <p>Collections are replaced through the {@code replace…} methods, which clear and refill the
  * same instance. Assigning a new collection would break Hibernate: it tracks changes on the
@@ -229,6 +232,31 @@ public class CharacterEntity {
 	@Column(name = "condition", nullable = false)
 	private Set<Condition> conditions = new HashSet<>();
 
+	/** Catalog key of the spell the character is concentrating on; null if none. */
+	@Column(name = "concentration_spell")
+	private String concentrationSpell;
+
+	/**
+	 * Slots spent, one per level (index 0 = 1st level). Hibernate maps int[] to a PostgreSQL
+	 * integer[] by itself; JdbcTypeCode only makes the choice explicit. Arrays are mutable, so
+	 * Hibernate keeps a copy to compare at flush: an array with the same values is not dirty.
+	 * Outside the entity they are lists, so nobody can change them without a setter.
+	 */
+	@Getter(AccessLevel.NONE)
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(name = "spell_slots_used", nullable = false)
+	private int[] spellSlotsUsed = new int[SpellSlotRules.LEVELS];
+
+	/** Slots created with Flexible Casting (sorcerer), one per level; they go away with a long rest. */
+	@Getter(AccessLevel.NONE)
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(name = "extra_spell_slots", nullable = false)
+	private int[] extraSpellSlots = new int[SpellSlotRules.LEVELS];
+
+	@Setter
+	@Column(name = "pact_slots_used", nullable = false)
+	private int pactSlotsUsed;
+
 	/**
 	 * Optimistic lock: Hibernate adds "where version = ?" to every UPDATE and increments it.
 	 * This alone only protects the current transaction; the service also compares the version
@@ -307,6 +335,41 @@ public class CharacterEntity {
 	/** Idempotent: removing a condition not active changes nothing. */
 	public void removeCondition(Condition condition) {
 		conditions.remove(condition);
+	}
+
+	public void startConcentration(String spellKey) {
+		concentrationSpell = spellKey;
+	}
+
+	public void endConcentration() {
+		concentrationSpell = null;
+	}
+
+	public List<Integer> getSpellSlotsUsed() {
+		return toList(spellSlotsUsed);
+	}
+
+	public void setSpellSlotsUsed(List<Integer> used) {
+		spellSlotsUsed = toArray(used);
+	}
+
+	public List<Integer> getExtraSpellSlots() {
+		return toList(extraSpellSlots);
+	}
+
+	public void setExtraSpellSlots(List<Integer> extra) {
+		extraSpellSlots = toArray(extra);
+	}
+
+	private static List<Integer> toList(int[] values) {
+		return Arrays.stream(values).boxed().toList();
+	}
+
+	private static int[] toArray(List<Integer> values) {
+		if (values.size() != SpellSlotRules.LEVELS) {
+			throw new IllegalArgumentException("Expected one value per spell level, got " + values.size());
+		}
+		return values.stream().mapToInt(Integer::intValue).toArray();
 	}
 
 	/** The fields that the combat rules read and change, as one value. */

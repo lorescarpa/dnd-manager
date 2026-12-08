@@ -87,6 +87,7 @@ public class CharacterService {
 		// If this throws, the transaction rolls back and the changes made by update are not saved.
 		CharacterSpellData spellData = replaceSpellsAndValidate(character,
 				CharacterMapper.toFeatureChoices(request.getFeatureChoices()), CharacterMapper.toSpells(request.getSpells()));
+		clampSlots(character, spellData);
 		try {
 			// Change made during this transaction: @Version detects it when the UPDATE runs.
 			// Flushing now (not at commit) lets us catch it here, and gives the response the new
@@ -170,6 +171,18 @@ public class CharacterService {
 		errors.sort(Comparator.comparing(InvalidField::field));
 		requireValid(errors);
 		return spellData;
+	}
+
+	/**
+	 * Slots used above the maximum of the new class and level go back to it (docs/decisions.md):
+	 * they are counters, not choices, so they do not make the PUT fail.
+	 */
+	private static void clampSlots(CharacterEntity character, CharacterSpellData spellData) {
+		CharacterClass characterClass = character.getCharacterClass();
+		character.setSpellSlotsUsed(SpellSlotRules.clampUsed(character.getSpellSlotsUsed(),
+				SpellSlotRules.maxSlots(characterClass, spellData.table(), character.getExtraSpellSlots())));
+		character.setPactSlotsUsed(SpellSlotRules.clampPactUsed(character.getPactSlotsUsed(),
+				SpellSlotRules.pactSlots(characterClass, spellData.table())));
 	}
 
 	private static void requireValid(List<InvalidField> errors) {

@@ -4,12 +4,22 @@ import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
 import it.lorenzoscarpa.dnd.api.model.DamageRequest;
 import it.lorenzoscarpa.dnd.api.model.DamageResult;
 import it.lorenzoscarpa.dnd.api.model.ShortRestRequest;
+import it.lorenzoscarpa.dnd.api.model.SpellCastRequest;
+import it.lorenzoscarpa.dnd.api.model.SpellCastResult;
 import it.lorenzoscarpa.dnd.common.error.InvalidField;
+import it.lorenzoscarpa.dnd.srd.CatalogSpellDetails;
+import it.lorenzoscarpa.dnd.srd.SrdCatalog;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,18 +33,22 @@ import org.springframework.transaction.annotation.Transactional;
  * instead of checking a version sent by the client: concurrent actions wait for each other. They
  * still increment the version when something changes, so a PUT based on an older read gets 409.
  *
- * <p>Concentration: no character can concentrate until the spell catalog exists, so ending it
- * (on damage, on incapacitating conditions, on request) has nothing to do yet.
+ * <p>Concentration starts by casting a concentration spell and ends on request, with a long rest
+ * and whenever an action leaves the character at 0 HP, dead or incapacitated (checked once, in
+ * {@link #save}).
  */
 @Service
 public class CombatService {
 
 	private final CharacterRepository characterRepository;
 	private final CharacterSpellDataLoader spellDataLoader;
+	private final SrdCatalog srdCatalog;
 
-	CombatService(CharacterRepository characterRepository, CharacterSpellDataLoader spellDataLoader) {
+	CombatService(CharacterRepository characterRepository, CharacterSpellDataLoader spellDataLoader,
+			SrdCatalog srdCatalog) {
 		this.characterRepository = characterRepository;
 		this.spellDataLoader = spellDataLoader;
+		this.srdCatalog = srdCatalog;
 	}
 
 	@Transactional
@@ -50,12 +64,16 @@ public class CombatService {
 				DamageDefenses.racial(character.getRace(), character.getDraconicAncestry()),
 				effectiveMaxHp(character));
 		character.applyVitalState(outcome.state());
+		CharacterSheet sheet = save(character); // ends the concentration at 0 HP or dead
+		int damage = outcome.damageAfterDefenses();
 		return new DamageResult()
-				.character(save(character))
-				.damageAfterDefenses(outcome.damageAfterDefenses())
+				.character(sheet)
+				.damageAfterDefenses(damage)
 				.temporaryHpLost(outcome.temporaryHpLost())
 				.hpLost(outcome.hpLost())
-				.concentrationCheckDc(null)
+				.concentrationCheckDc(sheet.getConcentration() != null && damage > 0
+						? CombatRules.concentrationCheckDc(damage)
+						: null)
 				.relentlessEnduranceUsed(false);
 	}
 
@@ -110,10 +128,72 @@ public class CombatService {
 		});
 	}
 
-	/** Idempotent; nothing to end yet (see the class comment), so only the permissions are checked. */
+	/** Idempotent: without concentration nothing changes, and the version stays the same. */
 	@Transactional
 	public CharacterSheet endConcentration(UUID characterId, UUID userId) {
-		return change(characterId, userId, UnaryOperator.identity());
+		return change(characterId, userId, character -> {
+			character.endConcentration();
+			return character;
+		});
+	}
+
+	// ---------- spells ----------
+
+	/**
+	 * Field errors first (400: the request alone and the spell key), then the rules on the state of
+	 * the character (422). The effect uses the spellcasting ability of the class; 0 if it has none
+	 * at this level, but then it has no spells to cast either.
+	 */
+	@Transactional
+	public SpellCastResult castSpell(UUID characterId, SpellCastRequest request, UUID userId) {
+		CharacterEntity character = lockOwned(characterId, userId);
+		CastMethod method = CastMethod.valueOf(request.getMethod().name());
+		List<InvalidField> errors = new ArrayList<>(SpellCastRules.checkRequest(method, request.getSlotLevel()));
+		Optional<CatalogSpellDetails> found = srdCatalog.spellDetails(request.getSpell());
+		if (found.isEmpty()) {
+			errors.add(new InvalidField("spell", "is not an SRD spell"));
+		}
+		if (!errors.isEmpty()) {
+			errors.sort(Comparator.comparing(InvalidField::field));
+			throw new InvalidCharacterException(errors);
+		}
+		CatalogSpellDetails spell = found.get();
+
+		SpellCastRules.Cast cast = SpellCastRules.cast(caster(character), spell, method, request.getSlotLevel());
+		character.setSpellSlotsUsed(cast.slotsUsed());
+		character.setPactSlotsUsed(cast.pactSlotsUsed());
+		if (spell.concentration()) {
+			character.startConcentration(spell.spell().key()); // replaces the previous one
+		}
+		CharacterSheet sheet = save(character);
+
+		int level = character.getLevel();
+		int proficiencyBonus = CharacterRules.proficiencyBonus(level);
+		int modifier = character.getCharacterClass().spellcastingAbility(level)
+				.map(ability -> CharacterRules.abilityModifier(character.getAbilityScores().score(ability)))
+				.orElse(0);
+		SpellCastRules.Effect effect = SpellCastRules.effect(spell, cast.castLevel(), level, modifier,
+				CharacterRules.spellAttackBonus(proficiencyBonus, modifier),
+				CharacterRules.spellSaveDc(proficiencyBonus, modifier));
+		return new SpellCastResult(sheet, CharacterMapper.toDto(effect));
+	}
+
+	/** The spells, slots and state of the character, as the cast rules need them. */
+	private SpellCastRules.Caster caster(CharacterEntity character) {
+		CharacterClass characterClass = character.getCharacterClass();
+		CharacterSpellData spellData = spellDataLoader.load(character);
+		Set<String> chosenOptions = character.getFeatureChoices().stream()
+				.map(FeatureChoice::option)
+				.collect(Collectors.toSet());
+		Map<String, Boolean> spells = new HashMap<>();
+		character.getSpells().forEach(spell -> spells.put(spell.spell(), spell.prepared()));
+		SpellRules.alwaysPrepared(character.getSubclass(), character.getLevel(), spellData.subclassSpells(),
+				chosenOptions).forEach(spell -> spells.put(spell.key(), true));
+		return new SpellCastRules.Caster(characterClass, character.getLevel(), character.vitalState(),
+				character.getConditions(), spells, chosenOptions,
+				SpellSlotRules.maxSlots(characterClass, spellData.table(), character.getExtraSpellSlots()),
+				character.getSpellSlotsUsed(), SpellSlotRules.pactSlots(characterClass, spellData.table()),
+				character.getPactSlotsUsed());
 	}
 
 	// ---------- custom features and rests ----------
@@ -139,7 +219,9 @@ public class CombatService {
 			List<InvalidField> errors = new ArrayList<>(
 					RestRules.checkHitDiceRolls(request.getHitDiceRolls(), character.getCharacterClass().hitDie()));
 			if (request.getSlotRecovery() != null && !request.getSlotRecovery().isEmpty()) {
-				errors.add(new InvalidField("slotRecovery", "spell slots are not available yet: must be empty"));
+				// Once per long rest: the use is tracked from the automated features on (docs/decisions.md).
+				errors.add(new InvalidField("slotRecovery",
+						"is not available yet: its use comes with the automated features; must be empty"));
 			}
 			if (!errors.isEmpty()) {
 				throw new InvalidCharacterException(errors);
@@ -150,6 +232,7 @@ public class CombatService {
 					effectiveMaxHp(character));
 			character.applyVitalState(outcome.state());
 			character.setHitDiceSpent(outcome.hitDiceSpent());
+			character.setPactSlotsUsed(0);
 			if (character.rechargeCustomFeatures(EnumSet.of(Recharge.SHORT_REST))) {
 				character.touch();
 			}
@@ -165,6 +248,10 @@ public class CombatService {
 			character.applyVitalState(outcome.state());
 			character.setHitDiceSpent(outcome.hitDiceSpent());
 			character.setExhaustion(outcome.exhaustion());
+			character.setSpellSlotsUsed(SpellSlotRules.none());
+			character.setExtraSpellSlots(SpellSlotRules.none());
+			character.setPactSlotsUsed(0);
+			character.endConcentration();
 			if (character.rechargeCustomFeatures(EnumSet.of(Recharge.SHORT_REST, Recharge.LONG_REST))) {
 				character.touch();
 			}
@@ -207,10 +294,14 @@ public class CombatService {
 	}
 
 	/**
-	 * Flushes now so the sheet shows the new version and updatedAt. No optimistic lock failure is
-	 * possible here: we hold the row lock, so nobody else has changed the row since we read it.
+	 * Ends the concentration if the action has broken it, then flushes now so the sheet shows the
+	 * new version and updatedAt. No optimistic lock failure is possible here: we hold the row lock,
+	 * so nobody else has changed the row since we read it.
 	 */
 	private CharacterSheet save(CharacterEntity character) {
+		if (CombatRules.endsConcentration(character.vitalState(), character.getConditions())) {
+			character.endConcentration();
+		}
 		CharacterEntity saved = characterRepository.saveAndFlush(character);
 		return CharacterMapper.toSheet(saved, spellDataLoader.load(saved));
 	}

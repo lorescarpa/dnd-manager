@@ -305,6 +305,36 @@ class SrdCatalogTest {
 	}
 
 	@Test
+	void spellDetailsHaveTheFlagsAndEveryDiceRow() {
+		CatalogSpellDetails flameStrike = catalog.spellDetails("flame-strike").orElseThrow();
+
+		assertThat(flameStrike.spell().level()).isEqualTo(5);
+		assertThat(flameStrike.ritual()).isFalse();
+		assertThat(flameStrike.concentration()).isFalse();
+		assertThat(flameStrike.attackKind()).isNull();
+		assertThat(flameStrike.saveAbility()).isEqualTo(AbilityKey.DEX);
+		assertThat(flameStrike.dice()).contains(
+				new CatalogSpellDice(CatalogSpellDice.Effect.DAMAGE, 0, DamageType.FIRE,
+						CatalogSpellDice.Scaling.SLOT, 5, 4, Die.D6, 0, false),
+				new CatalogSpellDice(CatalogSpellDice.Effect.DAMAGE, 1, DamageType.RADIANT,
+						CatalogSpellDice.Scaling.SLOT, 5, 4, Die.D6, 0, false));
+		assertThat(flameStrike.dice()).hasSize(jdbc.queryForObject(
+				"select count(*) from srd_spell_dice where spell_key = 'flame-strike'", Integer.class));
+
+		CatalogSpellDetails cureWounds = catalog.spellDetails("cure-wounds").orElseThrow();
+		assertThat(cureWounds.dice()).contains(new CatalogSpellDice(CatalogSpellDice.Effect.HEALING, 0, null,
+				CatalogSpellDice.Scaling.SLOT, 1, 1, Die.D8, 0, true));
+
+		CatalogSpellDetails detectMagic = catalog.spellDetails("detect-magic").orElseThrow();
+		assertThat(detectMagic.ritual()).isTrue();
+		assertThat(detectMagic.concentration()).isTrue();
+		assertThat(detectMagic.dice()).isEmpty();
+
+		assertThat(catalog.spellDetails("fire-bolt").orElseThrow().attackKind()).isEqualTo(AttackKind.RANGED);
+		assertThat(catalog.spellDetails("vorpal-bolt")).isEmpty();
+	}
+
+	@Test
 	void featuresOfTheClassWithOptionsAndCounts() {
 		Map<String, CatalogFeature> warlock = catalog.features(CharacterClass.WARLOCK);
 

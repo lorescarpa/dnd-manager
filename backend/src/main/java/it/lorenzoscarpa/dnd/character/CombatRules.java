@@ -1,5 +1,9 @@
 package it.lorenzoscarpa.dnd.character;
 
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
+
 /**
  * Rules of the combat actions on hit points and death saves (docs/domain.md, "Danni e punti
  * ferita", "Tiri contro la morte"). Pure: each method takes the current state and returns the new
@@ -12,6 +16,8 @@ public final class CombatRules {
 
 	public static final int DEATH_SAVE_DC = 10;
 	private static final int MAX_DEATH_SAVES = 3;
+	private static final Set<Condition> CONCENTRATION_BREAKERS = EnumSet.of(Condition.INCAPACITATED,
+			Condition.PARALYZED, Condition.PETRIFIED, Condition.STUNNED, Condition.UNCONSCIOUS);
 
 	private CombatRules() {
 	}
@@ -131,6 +137,19 @@ public final class CombatRules {
 	public static VitalState changeExhaustion(VitalState state, int level, int maxHp) {
 		VitalState next = state.withCurrentHp(Math.min(state.currentHp(), CharacterRules.effectiveMaxHp(maxHp, level)));
 		return level >= 6 ? next.withDead(true) : next;
+	}
+
+	/**
+	 * Concentration ends at 0 HP, at death and with the conditions that incapacitate:
+	 * incapacitated, paralyzed, petrified, stunned, unconscious.
+	 */
+	public static boolean endsConcentration(VitalState state, Set<Condition> conditions) {
+		return state.dead() || state.currentHp() == 0 || !Collections.disjoint(conditions, CONCENTRATION_BREAKERS);
+	}
+
+	/** DC of the Constitution save to keep concentrating: max(10, ⌊damage / 2⌋). */
+	public static int concentrationCheckDc(int damage) {
+		return Math.max(10, damage / 2);
 	}
 
 	private static void requireUnconscious(VitalState state) {
