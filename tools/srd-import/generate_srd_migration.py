@@ -1,12 +1,17 @@
-"""Generates the Flyway migration with the SRD 5.1 catalog (docs/decisions.md, "Dati SRD").
+"""Generates the Flyway migrations with the SRD 5.1 catalog (docs/decisions.md, "Dati SRD").
 
-Reads the JSON files of the 5e-database dataset at a fixed commit and writes
-backend/src/main/resources/db/migration/V4__srd_data.sql. Only the standard library is used.
+Reads the JSON files of the 5e-database dataset at a fixed commit and writes, in
+backend/src/main/resources/db/migration:
+- V4__srd_data.sql: spells, features, spellcasting tables, weapons (already applied: the output
+  must stay the same);
+- V8__srd_feature_data.sql: data of the automated features (values per level, racial traits,
+  draconic ancestries, monk weapons).
+Only the standard library is used.
 
     python tools/srd-import/generate_srd_migration.py                 # downloads the files
     python tools/srd-import/generate_srd_migration.py --source DIR    # reads the same files from DIR
 
-Files: 5e-SRD-{Spells,Features,Subclasses,Levels,Equipment}.json and the dataset's LICENSE.md.
+Files: 5e-SRD-{Spells,Features,Subclasses,Levels,Equipment,Traits}.json and the dataset's LICENSE.md.
 
 The output is sorted, so the same commit always gives the same file. Every value is mapped to the
 enums of docs/api.yaml; anything unexpected stops the script instead of being skipped silently.
@@ -22,10 +27,11 @@ import urllib.request
 COMMIT = "7a36b5c14508eec72b9acfc804a485fed403cff6"
 BASE_URL = ("https://raw.githubusercontent.com/5e-bits/5e-srd-api/" + COMMIT
             + "/packages/5e-database/src/2014/en/5e-SRD-{}.json")
-FILES = ["Spells", "Features", "Subclasses", "Levels", "Equipment"]
+FILES = ["Spells", "Features", "Subclasses", "Levels", "Equipment", "Traits"]
 LICENSE_URL = "https://raw.githubusercontent.com/5e-bits/5e-srd-api/" + COMMIT + "/LICENSE.md"
-OUTPUT = (pathlib.Path(__file__).resolve().parents[2]
-          / "backend/src/main/resources/db/migration/V4__srd_data.sql")
+OUTPUT_DIR = pathlib.Path(__file__).resolve().parents[2] / "backend/src/main/resources/db/migration"
+CATALOG_FILE = "V4__srd_data.sql"
+FEATURE_DATA_FILE = "V8__srd_feature_data.sql"
 
 CLASSES = {"barbarian", "bard", "cleric", "druid", "fighter", "monk", "paladin", "ranger",
            "rogue", "sorcerer", "warlock", "wizard"}
@@ -39,7 +45,36 @@ DAMAGE_TYPES = {"acid", "bludgeoning", "cold", "fire", "force", "lightning", "ne
 DICE = {4, 6, 8, 10, 12}
 WEAPON_PROPERTIES = {"ammunition", "finesse", "heavy", "light", "loading", "reach", "special",
                      "thrown", "two-handed", "versatile"}
-IGNORED_WEAPON_PROPERTIES = {"monk"}  # marks monk weapons, not an SRD property (decisions.md)
+# Marks monk weapons, not an SRD property: left out of the properties in V4, imported in V8 as the
+# monk column (decisions.md).
+IGNORED_WEAPON_PROPERTIES = {"monk"}
+RACES = {"dragonborn", "dwarf", "elf", "gnome", "half-elf", "halfling", "half-orc", "human", "tiefling"}
+SUBRACES = {"hill-dwarf", "high-elf", "lightfoot-halfling", "rock-gnome"}
+# Values per level of the class tables (class_specific, subclass_specific), imported as integers.
+# Dictionaries and lists are converted in class_level_values; anything else stops the script.
+CLASS_VALUES = {
+    "barbarian": {"rage_count", "rage_damage_bonus", "brutal_critical_dice"},
+    "bard": {"bardic_inspiration_die", "song_of_rest_die", "magical_secrets_max_5", "magical_secrets_max_7",
+             "magical_secrets_max_9"},
+    "cleric": {"channel_divinity_charges"},
+    "druid": set(),
+    "fighter": {"action_surges", "indomitable_uses", "extra_attacks"},
+    "monk": {"martial_arts", "ki_points", "unarmored_movement"},
+    "paladin": {"aura_range"},
+    "ranger": {"favored_enemies", "favored_terrain"},
+    "rogue": {"sneak_attack"},
+    "sorcerer": {"sorcery_points", "metamagic_known", "creating_spell_slots"},
+    "warlock": {"invocations_known", "mystic_arcanum_level_6", "mystic_arcanum_level_7", "mystic_arcanum_level_8",
+                "mystic_arcanum_level_9"},
+    "wizard": {"arcane_recovery_levels"},
+}
+SUBCLASS_VALUES = {"devotion": {"aura_range"}, "lore": {"additional_magical_secrets_max_lvl"}}
+# Descriptive only, not imported: challenge ratings of Destroy Undead and Wild Shape (fractions in
+# the dataset) and the movements of Wild Shape (the beast stats are out of scope).
+IGNORED_CLASS_VALUES = {"destroy_undead_cr", "wild_shape_max_cr", "wild_shape_swim", "wild_shape_fly"}
+# The dataset writes "no limit" as 9999 (Rage at 20th level): imported as NULL.
+UNLIMITED = 9999
+
 # Dice that the dataset lists as damage but are not: Sleep's 5d8 are the hit points of the
 # creatures it affects. The description stays; the cast effect has no damage.
 NOT_DAMAGE = {"sleep"}
@@ -305,6 +340,116 @@ def weapons(data):
     return rows, properties
 
 
+# ---------- automated features: values per level ----------
+
+def class_value_rows(class_index, subclass, values_by_level, known):
+    """Rows (class, subclass, key, level, value) for the levels where a value changes."""
+    rows, previous = [], {}
+    for level in sorted(values_by_level):
+        flat = {}
+        for key, value in values_by_level[level].items():
+            if key in IGNORED_CLASS_VALUES:
+                continue
+            check(key in known, f"{class_index}: unknown value {key}")
+            if key == "martial_arts":
+                check(value["dice_count"] == 1, f"martial arts {value}")
+                flat["martial_arts_die"] = value["dice_value"]
+            elif key == "sneak_attack":
+                check(value["dice_value"] == 6, f"sneak attack {value}")
+                flat["sneak_attack_dice"] = value["dice_count"]
+            elif key == "creating_spell_slots":
+                for slot in value:
+                    flat[f"creating_spell_slot_cost_{slot['spell_slot_level']}"] = slot["sorcery_point_cost"]
+            else:
+                check(isinstance(value, int) and not isinstance(value, bool), f"{class_index} {key}: {value!r}")
+                check(value != UNLIMITED or key == "rage_count", f"{class_index} {key}: unexpected {UNLIMITED}")
+                flat[key] = None if value == UNLIMITED else value
+        for key, value in flat.items():
+            if previous.get(key, 0) != value:
+                rows.append((class_code({"index": class_index}), subclass, key, level, value))
+            previous[key] = value
+    return rows
+
+
+def class_level_values(data):
+    by_class, by_subclass = {}, {}
+    for entry in data["Levels"]:
+        class_index = entry["class"]["index"]
+        if "subclass" in entry:
+            values = entry.get("subclass_specific") or {}
+            by_subclass.setdefault((class_index, entry["subclass"]["index"]), {})[entry["level"]] = values
+        else:
+            by_class.setdefault(class_index, {})[entry["level"]] = entry.get("class_specific") or {}
+    check(set(by_class) == CLASSES, f"classes {set(by_class)}")
+    rows = []
+    for class_index, levels in by_class.items():
+        check(sorted(levels) == list(range(1, 21)), f"{class_index}: levels {sorted(levels)}")
+        rows += class_value_rows(class_index, None, levels, CLASS_VALUES[class_index])
+    for (class_index, subclass_index), levels in by_subclass.items():
+        rows += class_value_rows(class_index, subclass_code({"index": subclass_index}), levels,
+                                 SUBCLASS_VALUES.get(subclass_index, set()))
+    return rows
+
+
+# ---------- automated features: racial traits ----------
+
+def race_code(index, known):
+    check(index in known, f"unknown race or subrace {index}")
+    return index.upper().replace("-", "_")
+
+
+def traits(data):
+    rows, races, spell_options, ancestries, breath = [], [], [], [], set()
+    for trait in data["Traits"]:
+        key = trait["index"]
+        specific = trait.get("trait_specific", {})
+        if "parent" in trait:
+            check(trait["parent"]["index"] == "draconic-ancestry", f"{key}: parent {trait['parent']}")
+            ancestries.append(draconic_ancestry(key, specific, breath))
+            continue
+        rows.append((key, trait["name"], text(trait["desc"])))
+        races += [(key, race_code(r["index"], RACES), None) for r in trait.get("races", [])]
+        races += [(key, None, race_code(s["index"], SUBRACES)) for s in trait.get("subraces", [])]
+        check(trait.get("races") or trait.get("subraces"), f"{key}: no race")
+        check(set(specific) <= {"spell_options", "subtrait_options"}, f"{key}: {specific.keys()}")
+        if "spell_options" in specific:
+            choice = specific["spell_options"]
+            check(choice["choose"] == 1, f"{key}: choose {choice['choose']}")
+            spell_options += [(key, option["item"]["index"], position)
+                              for position, option in enumerate(choice["from"]["options"])]
+        # proficiency_choices, language_options: chosen by the user, not imported.
+    check(len(ancestries) == 10, f"{len(ancestries)} draconic ancestries")
+    check(len(breath) == 1, f"breath weapon damage differs by ancestry: {breath}")
+    breath_rows = [(int(level),) + parse_dice(expression)[:2] for level, expression in next(iter(breath))]
+    return rows, races, spell_options, ancestries, breath_rows
+
+
+def draconic_ancestry(key, specific, breath):
+    """(ancestry, damage type, area shape, area size, save) of a draconic-ancestry-<colour> trait."""
+    weapon = specific["breath_weapon"]
+    check(weapon["usage"] == {"type": "per rest", "times": 1}, f"{key}: usage {weapon['usage']}")
+    check(weapon["dc"]["success_type"] == "half", f"{key}: {weapon['dc']}")
+    save = weapon["dc"]["dc_type"]["index"]
+    check(save in ("dex", "con"), f"{key}: save {save}")
+    area = weapon["area_of_effect"]
+    check(area["type"] in ("cone", "line"), f"{key}: area {area}")
+    check(len(weapon["damage"]) == 1, f"{key}: damage {weapon['damage']}")
+    damage = weapon["damage"][0]
+    damage_type = damage_type_code(specific["damage_type"])
+    check(damage_type_code(damage["damage_type"]) == damage_type, f"{key}: damage type")
+    breath.add(tuple(sorted(damage["damage_at_character_level"].items(), key=lambda item: int(item[0]))))
+    return (key.removeprefix("draconic-ancestry-").upper(), damage_type, area["type"].upper(), area["size"],
+            save.upper())
+
+
+def monk_weapons(data):
+    keys = [item["index"] for item in data["Equipment"]
+            if item.get("equipment_category", {}).get("index") == "weapon"
+            and any(p["index"] == "monk" for p in item.get("properties", []))]
+    check(keys, "no monk weapons")
+    return sorted(keys)
+
+
 # ---------- SQL ----------
 
 def literal(value):
@@ -333,17 +478,40 @@ def insert(table, columns, rows, batch=100, keep_order=False):
     return "".join(statements)
 
 
-def generate(data):
-    spell_rows, spell_classes, spell_subclasses, spell_dice = spells(data)
-    feature_rows, choice_counts, feature_options = features(data)
-    weapon_rows, weapon_properties = weapons(data)
-    header = (
+def header(data):
+    return (
         "-- GENERATO da tools/srd-import/generate_srd_migration.py: non modificare a mano.\n"
         f"-- Fonte: 5e-bits/5e-srd-api@{COMMIT}, packages/5e-database/src/2014/en.\n"
         "-- Contenuto: System Reference Document 5.1 di Wizards of the Coast LLC, licenza CC-BY-4.0.\n"
         "-- Dataset: 5e-database, licenza MIT, testo completo qui sotto.\n--\n"
         + "".join(("-- " + line).rstrip() + "\n" for line in data["LICENSE"].strip().splitlines())
         + "\n")
+
+
+def generate_feature_data(data):
+    trait_rows, trait_races, trait_spells, ancestries, breath = traits(data)
+    monk = monk_weapons(data)
+    weapon_keys = {row[0] for row in weapons(data)[0]}
+    check(set(monk) <= weapon_keys, f"monk weapons not in the catalog: {set(monk) - weapon_keys}")
+    parts = [
+        insert("srd_class_level_values", ["character_class", "subclass", "value_key", "level", "value"],
+               class_level_values(data)),
+        insert("srd_traits", ["key", "name", "description"], trait_rows),
+        insert("srd_trait_races", ["trait_key", "race", "subrace"], trait_races),
+        insert("srd_trait_spell_options", ["trait_key", "spell_key", "position"], trait_spells),
+        insert("srd_draconic_ancestries", ["ancestry", "damage_type", "area_shape", "area_size", "save_ability"],
+               ancestries),
+        insert("srd_breath_weapon_damage", ["min_level", "dice_count", "die"], breath),
+        "UPDATE srd_weapons SET monk = true WHERE key IN (\n    "
+        + ",\n    ".join(literal(key) for key in monk) + ");\n",
+    ]
+    return header(data) + "\n".join(parts)
+
+
+def generate(data):
+    spell_rows, spell_classes, spell_subclasses, spell_dice = spells(data)
+    feature_rows, choice_counts, feature_options = features(data)
+    weapon_rows, weapon_properties = weapons(data)
     parts = [
         insert("srd_spells", ["key", "name", "level", "school", "casting_time", "spell_range", "component_verbal",
                               "component_somatic", "component_material", "material", "duration", "ritual",
@@ -366,20 +534,23 @@ def generate(data):
                                "versatile_die", "damage_type", "normal_range", "long_range"], weapon_rows),
         insert("srd_weapon_properties", ["weapon_key", "property"], weapon_properties),
     ]
-    return header + "\n".join(parts)
+    return header(data) + "\n".join(parts)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", help="directory with the 5e-SRD-*.json files (default: download)")
-    parser.add_argument("--output", default=str(OUTPUT), help="migration to write")
+    parser.add_argument("--output-dir", default=str(OUTPUT_DIR), help="directory of the migrations to write")
     arguments = parser.parse_args()
     try:
-        sql = generate(load(arguments.source))
+        data = load(arguments.source)
+        migrations = {CATALOG_FILE: generate(data), FEATURE_DATA_FILE: generate_feature_data(data)}
     except DataError as error:
         sys.exit(f"Unexpected data: {error}")
-    pathlib.Path(arguments.output).write_text(sql, encoding="utf-8", newline="\n")
-    print(f"Written {arguments.output}")
+    for name, sql in migrations.items():
+        path = pathlib.Path(arguments.output_dir) / name
+        path.write_text(sql, encoding="utf-8", newline="\n")
+        print(f"Written {path}")
 
 
 if __name__ == "__main__":

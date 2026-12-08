@@ -1,14 +1,19 @@
 package it.lorenzoscarpa.dnd.srd;
 
 import it.lorenzoscarpa.dnd.character.CharacterClass;
+import it.lorenzoscarpa.dnd.character.DraconicAncestry;
+import it.lorenzoscarpa.dnd.character.Race;
 import it.lorenzoscarpa.dnd.character.Subclass;
+import it.lorenzoscarpa.dnd.character.Subrace;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -29,13 +34,23 @@ public class SrdCatalog {
 	private final SrdWeaponRepository weaponRepository;
 	private final SrdSpellRepository spellRepository;
 	private final SrdClassSpellcastingRepository spellcastingRepository;
+	private final SrdClassLevelValueRepository levelValueRepository;
+	private final SrdTraitRepository traitRepository;
+	private final SrdDraconicAncestryRepository ancestryRepository;
+	private final SrdBreathWeaponDamageRepository breathWeaponRepository;
 
 	SrdCatalog(SrdFeatureRepository featureRepository, SrdWeaponRepository weaponRepository,
-			SrdSpellRepository spellRepository, SrdClassSpellcastingRepository spellcastingRepository) {
+			SrdSpellRepository spellRepository, SrdClassSpellcastingRepository spellcastingRepository,
+			SrdClassLevelValueRepository levelValueRepository, SrdTraitRepository traitRepository,
+			SrdDraconicAncestryRepository ancestryRepository, SrdBreathWeaponDamageRepository breathWeaponRepository) {
 		this.featureRepository = featureRepository;
 		this.weaponRepository = weaponRepository;
 		this.spellRepository = spellRepository;
 		this.spellcastingRepository = spellcastingRepository;
+		this.levelValueRepository = levelValueRepository;
+		this.traitRepository = traitRepository;
+		this.ancestryRepository = ancestryRepository;
+		this.breathWeaponRepository = breathWeaponRepository;
 	}
 
 	/** Every feature of the class and of its subclasses, options included, by key. */
@@ -99,6 +114,67 @@ public class SrdCatalog {
 		}
 		result.sort(Comparator.comparing(granted -> granted.spell().key()));
 		return result;
+	}
+
+	/**
+	 * The values of the class table at the level: for each key, the row of the highest level not
+	 * above it. Only the subclass of the character counts.
+	 *
+	 * @param subclass null without subclass (or with a custom one)
+	 */
+	@Transactional(readOnly = true)
+	public CatalogLevelValues levelValues(CharacterClass characterClass, Subclass subclass, int level) {
+		Map<ClassLevelValue, OptionalInt> ofClass = new EnumMap<>(ClassLevelValue.class);
+		Map<ClassLevelValue, OptionalInt> ofSubclass = new EnumMap<>(ClassLevelValue.class);
+		// Ordered by level: a later row replaces the value of an earlier one.
+		for (SrdClassLevelValueEntity row : levelValueRepository
+				.findByCharacterClassAndLevelLessThanEqualOrderByLevelAsc(characterClass, level)) {
+			OptionalInt value = row.getValue() == null ? OptionalInt.empty() : OptionalInt.of(row.getValue());
+			if (row.getSubclass() == null) {
+				ofClass.put(ClassLevelValue.fromKey(row.getValueKey()), value);
+			} else if (row.getSubclass() == subclass) {
+				ofSubclass.put(ClassLevelValue.fromKey(row.getValueKey()), value);
+			}
+		}
+		return new CatalogLevelValues(ofClass, ofSubclass);
+	}
+
+	/**
+	 * The traits of the race and of the subrace, sorted by key.
+	 *
+	 * @param subrace null for the races without subrace
+	 */
+	@Transactional(readOnly = true)
+	public List<CatalogTrait> traits(Race race, Subrace subrace) {
+		return traitRepository.findAllByOrderByKeyAsc().stream()
+				.filter(trait -> trait.getOwners().stream()
+						.anyMatch(owner -> owner.race() == race || (subrace != null && owner.subrace() == subrace)))
+				.map(trait -> new CatalogTrait(trait.getKey(), trait.getName(),
+						trait.getSpellOptions().stream().map(SrdTraitEntity.SpellOption::spellKey).toList()))
+				.toList();
+	}
+
+	/** The breath weapon of the ancestry with the dice of the character level. */
+	@Transactional(readOnly = true)
+	public CatalogBreathWeapon breathWeapon(DraconicAncestry ancestry, int level) {
+		SrdDraconicAncestryEntity row = ancestryRepository.findById(ancestry)
+				.orElseThrow(() -> new IllegalStateException("No SRD data for the ancestry " + ancestry));
+		SrdBreathWeaponDamageEntity dice = breathWeaponRepository.findFirstByMinLevelLessThanEqualOrderByMinLevelDesc(level)
+				.orElseThrow(() -> new IllegalStateException("No breath weapon dice at level " + level));
+		return new CatalogBreathWeapon(row.getDamageType(), row.getAreaShape(), row.getAreaSize(),
+				row.getSaveAbility(), dice.getDiceCount(), dice.getDie());
+	}
+
+	/** The given keys that are monk weapons (Martial Arts). */
+	@Transactional(readOnly = true)
+	public Set<String> monkWeapons(Collection<String> keys) {
+		if (keys.isEmpty()) {
+			return Set.of();
+		}
+		return weaponRepository.findByKeyIn(keys).stream()
+				.filter(SrdWeaponEntity::isMonk)
+				.map(SrdWeaponEntity::getKey)
+				.collect(Collectors.toSet());
 	}
 
 	private static CatalogSpell toCatalogSpell(SrdSpellEntity spell) {

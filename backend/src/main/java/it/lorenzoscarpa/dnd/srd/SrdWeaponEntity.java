@@ -67,6 +67,9 @@ public class SrdWeaponEntity {
 	@Column(name = "long_range")
 	private Integer longRange;
 
+	/** Monk weapon (Martial Arts): the "monk" property of the dataset, not an SRD property. */
+	private boolean monk;
+
 	@ElementCollection
 	@Fetch(FetchMode.SUBSELECT)
 	@CollectionTable(name = "srd_weapon_properties", joinColumns = @JoinColumn(name = "weapon_key"))

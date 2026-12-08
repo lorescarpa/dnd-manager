@@ -824,7 +824,7 @@ Regole comuni:
 | artificers-lore, tinker                                 | gnomo delle rocce                               | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
 | fey-ancestry, skill-versatility                         | mezzelfo                                        | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
 | menacing                                                | mezzorco                                        | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
-| relentless-endurance                                    | mezzorco                                        | 1       | USO         | nei danni          | `relentlessEnduranceUsed`                                              | LONG_REST  |
+| relentless-endurance                                    | mezzorco                                        | 1       | USO         | nei danni          | RELENTLESS_ENDURANCE: 1                                                | LONG_REST  |
 | savage-attacks                                          | mezzorco                                        | 1       | PASSIVO     | PASSIVE            | —                                                                      | —          |
 | hellish-resistance                                      | tiefling                                        | 1       | PASSIVO     | PASSIVE            | —                                                                      | —          |
 | infernal-legacy                                         | tiefling                                        | 1, 3, 5 | USO         | come l'incantesimo | INFERNAL_LEGACY_HELLISH_REBUKE: 1 (3), INFERNAL_LEGACY_DARKNESS: 1 (5) | LONG_REST  |
@@ -836,7 +836,7 @@ L'umano non ha tratti da automatizzare.
 - Soffio: la scheda mostra CD (8 + mod. COS + bonus di competenza), tipo di danno, area e TS dalla
   discendenza, e i danni: 2d6, 3d6 dal 6° livello, 4d6 dall'11°, 5d6 dal 16°. L'uso consuma la
   risorsa; gli effetti sui bersagli sono fuori scope.
-- Tenacia implacabile: vedi "Danni e punti ferita"; resta il flag `relentlessEnduranceUsed`.
+- Tenacia implacabile: vedi "Danni e punti ferita"; l'uso è la risorsa `RELENTLESS_ENDURANCE`.
 - Attacchi selvaggi: un dado dell'arma in più nei critici degli attacchi in mischia, sommato a
   Critico brutale.
 - Retaggio infernale: Thaumaturgy a volontà; Hellish Rebuke dal 3° livello, lanciato al 2°
