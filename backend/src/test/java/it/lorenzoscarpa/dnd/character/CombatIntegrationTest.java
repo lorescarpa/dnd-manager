@@ -99,7 +99,11 @@ class CombatIntegrationTest {
 						"{ \"usesSpent\": 1 }"), "feature"),
 				action("short rest", id -> json(post("/characters/{id}/short-rest", id), "{ \"hitDiceRolls\": [4] }"),
 						"current_hp = 5"),
-				action("long rest", id -> post("/characters/{id}/long-rest", id), "current_hp = 5"));
+				action("long rest", id -> post("/characters/{id}/long-rest", id), "current_hp = 5"),
+				// The fighter has Second Wind; RAGE is added by prepare("effect").
+				action("resource uses spent", id -> json(put("/characters/{id}/resources/SECOND_WIND/uses-spent", id),
+						"{ \"usesSpent\": 1 }"), null),
+				action("end active effect", id -> delete("/characters/{id}/active-effects/RAGE", id), "effect"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -227,8 +231,8 @@ class CombatIntegrationTest {
 
 	/**
 	 * "condition" adds PRONE; "feature" adds a custom feature whose id is the id of the character
-	 * (unique, and known to a request built from the character id); anything else is the SET
-	 * clause of an UPDATE.
+	 * (unique, and known to a request built from the character id); "effect" makes RAGE active;
+	 * anything else is the SET clause of an UPDATE.
 	 */
 	private void prepare(String allowedState) {
 		UUID characterId = UUID.fromString(id);
@@ -237,6 +241,8 @@ class CombatIntegrationTest {
 		}
 		if (allowedState.equals("feature")) {
 			insertFeature(characterId, characterId);
+		} else if (allowedState.equals("effect")) {
+			jdbc.update("insert into character_active_effects (character_id, effect_key) values (?, 'RAGE')", characterId);
 		} else if (allowedState.equals("condition")) {
 			jdbc.update("insert into character_conditions (character_id, condition) values (?, 'PRONE')", characterId);
 		} else {

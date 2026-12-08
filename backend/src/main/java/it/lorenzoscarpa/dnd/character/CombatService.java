@@ -41,14 +41,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CombatService {
 
+	/** Prefix of the Fiendish Resilience effects, the only ones a long rest does not end. */
+	static final String FIENDISH_RESILIENCE = "FIENDISH_RESILIENCE_";
+
 	private final CharacterRepository characterRepository;
 	private final CharacterSpellDataLoader spellDataLoader;
+	private final CharacterFeatureDataLoader featureDataLoader;
 	private final SrdCatalog srdCatalog;
 
 	CombatService(CharacterRepository characterRepository, CharacterSpellDataLoader spellDataLoader,
-			SrdCatalog srdCatalog) {
+			CharacterFeatureDataLoader featureDataLoader, SrdCatalog srdCatalog) {
 		this.characterRepository = characterRepository;
 		this.spellDataLoader = spellDataLoader;
+		this.featureDataLoader = featureDataLoader;
 		this.srdCatalog = srdCatalog;
 	}
 
@@ -236,6 +241,33 @@ public class CombatService {
 		});
 	}
 
+	/**
+	 * Correction by hand of the uses spent (docs/domain.md): 404 if the character does not have the
+	 * resource, 422 above its maximum (counters have none).
+	 */
+	@Transactional
+	public CharacterSheet setResourceUsesSpent(UUID characterId, String resourceKey, int usesSpent, UUID userId) {
+		return change(characterId, userId, character -> {
+			ResourceDefinition resource = featureDataLoader.load(character).resource(resourceKey)
+					.orElseThrow(() -> new ResourceNotFoundException(resourceKey));
+			if (!resource.isCounter() && usesSpent > resource.max()) {
+				throw new RuleViolationException("%s has %d uses: %d spent is too many"
+						.formatted(resource.name(), resource.max(), usesSpent));
+			}
+			character.setResourceUsed(resourceKey, usesSpent);
+			return character;
+		});
+	}
+
+	/** Idempotent: an effect not active changes nothing. */
+	@Transactional
+	public CharacterSheet endActiveEffect(UUID characterId, String effectKey, UUID userId) {
+		return change(characterId, userId, character -> {
+			character.endEffect(effectKey);
+			return character;
+		});
+	}
+
 	@Transactional
 	public CharacterSheet shortRest(UUID characterId, ShortRestRequest request, UUID userId) {
 		return change(characterId, userId, character -> {
@@ -263,6 +295,11 @@ public class CombatService {
 			character.applyVitalState(outcome.state());
 			character.setHitDiceSpent(outcome.hitDiceSpent());
 			character.setPactSlotsUsed(0);
+			Set<String> shortRest = featureDataLoader.load(character).resources().stream()
+					.filter(resource -> resource.recharge() == Recharge.SHORT_REST)
+					.map(ResourceDefinition::key)
+					.collect(Collectors.toSet());
+			character.rechargeResources(shortRest::contains);
 			if (character.rechargeCustomFeatures(EnumSet.of(Recharge.SHORT_REST))) {
 				character.touch();
 			}
@@ -294,6 +331,8 @@ public class CombatService {
 			character.setExtraSpellSlots(SpellSlotRules.none());
 			character.setPactSlotsUsed(0);
 			character.endConcentration();
+			character.rechargeResources(key -> true);
+			character.endEffectsExcept(key -> key.startsWith(FIENDISH_RESILIENCE));
 			if (character.rechargeCustomFeatures(EnumSet.of(Recharge.SHORT_REST, Recharge.LONG_REST))) {
 				character.touch();
 			}
@@ -345,7 +384,7 @@ public class CombatService {
 			character.endConcentration();
 		}
 		CharacterEntity saved = characterRepository.saveAndFlush(character);
-		return CharacterMapper.toSheet(saved, spellDataLoader.load(saved));
+		return CharacterMapper.toSheet(saved, spellDataLoader.load(saved), featureDataLoader.load(saved));
 	}
 
 	private static int effectiveMaxHp(CharacterEntity character) {

@@ -10,6 +10,7 @@ import it.lorenzoscarpa.dnd.campaign.JoinNotAllowedException;
 import it.lorenzoscarpa.dnd.character.CharacterNotFoundException;
 import it.lorenzoscarpa.dnd.character.CharacterVersionConflictException;
 import it.lorenzoscarpa.dnd.character.CustomFeatureNotFoundException;
+import it.lorenzoscarpa.dnd.character.ResourceNotFoundException;
 import it.lorenzoscarpa.dnd.character.InvalidCharacterException;
 import it.lorenzoscarpa.dnd.character.RuleViolationException;
 import it.lorenzoscarpa.dnd.srd.SrdNotFoundException;
@@ -157,9 +158,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	/**
 	 * Same response whether the character does not exist or the user may not read it. A custom
-	 * feature of another character is just not found: the user can read the character anyway.
+	 * feature of another character, or a resource the character does not have, is just not found:
+	 * the user can read the character anyway.
 	 */
-	@ExceptionHandler({ CharacterNotFoundException.class, CustomFeatureNotFoundException.class })
+	@ExceptionHandler({ CharacterNotFoundException.class, CustomFeatureNotFoundException.class,
+			ResourceNotFoundException.class })
 	ResponseEntity<ProblemDetail> handleCharacterNotFound(RuntimeException ex) {
 		return respond(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage()));
 	}

@@ -122,15 +122,16 @@ public class CombatController implements CombatApi {
 
 	@Override
 	public ResponseEntity<CharacterSheet> endActiveEffect(UUID id, String effect) {
-		throw notImplementedYet();
+		return ResponseEntity.ok(combatService.endActiveEffect(id, effect, currentUser.id()));
 	}
 
 	@Override
 	public ResponseEntity<CharacterSheet> setResourceUsesSpent(UUID id, String resource, UsesSpentRequest request) {
-		throw notImplementedYet();
+		return ResponseEntity.ok(
+				combatService.setResourceUsesSpent(id, resource, request.getUsesSpent(), currentUser.id()));
 	}
 
-	/** Operations of the automated features (docs/api.yaml), implemented in that phase. */
+	/** Use of the automated features (docs/api.yaml), implemented in a later step. */
 	private static ResponseStatusException notImplementedYet() {
 		return new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Not implemented yet");
 	}
