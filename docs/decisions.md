@@ -157,3 +157,13 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Arcano mistico e recupero di slot nel riposo breve** (Recupero arcano, Recupero naturale): sono
   utilizzabili una volta per riposo lungo e richiedono le risorse usate, che arrivano con la fase dei
   privilegi. Fino ad allora vengono rifiutati.
+- **Rituali per classe**: `domain.md` dice che si possono lanciare senza slot "se la classe lo
+  consente". Si applicano le regole SRD di ogni classe: il mago lancia come rituale gli incantesimi
+  del suo libro, anche se non preparati; chierico e druido solo quelli preparati; il bardo quelli
+  che conosce; il warlock solo con la supplica Book of Ancient Secrets, sugli incantesimi che
+  conosce. Paladino, ranger e stregone non possono lanciare rituali.
+- **Slot salvati come array**: `spellSlotsUsed` ed `extraSpellSlots` sono colonne `integer[]` di
+  9 elementi, uno per livello, invece di 18 colonne o di una tabella figlia. Hibernate mappa da solo
+  un `int[]` Java su un array PostgreSQL; i CHECK del database controllano lunghezza, assenza di
+  NULL e valori ≥ 0. Il limite "usati ≤ massimo" resta nel backend, perché il massimo viene dalla
+  tabella di classe.
