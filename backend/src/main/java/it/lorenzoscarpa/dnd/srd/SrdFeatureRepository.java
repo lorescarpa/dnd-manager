@@ -9,4 +9,7 @@ public interface SrdFeatureRepository extends Repository<SrdFeatureEntity, Strin
 
 	/** Features of the class and of its SRD subclass; options (features with a parent) excluded. */
 	List<SrdFeatureEntity> findByCharacterClassAndParentKeyIsNullOrderByLevelAscNameAsc(CharacterClass characterClass);
+
+	/** Every feature of the class and of its subclass, options included. */
+	List<SrdFeatureEntity> findByCharacterClass(CharacterClass characterClass);
 }

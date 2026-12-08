@@ -201,13 +201,17 @@ class CharacterValidatorTest {
 		assertThat(fields(character)).containsExactly("attacks[2].longRange", "attacks[3].longRange");
 	}
 
+	/** The key is only provenance: any SRD weapon is accepted, whatever the other fields say. */
 	@Test
-	void srdWeaponIsRejectedUntilTheCatalogIsImported() {
-		CharacterEntity character = human();
-		character.replaceAttacks(List.of(
-				longsword().properties(Set.of(WeaponProperty.VERSATILE)).srdWeapon("longsword").build()));
+	void srdWeaponMustBeInTheCatalog() {
+		List<AttackEntity> attacks = List.of(
+				longsword().srdWeapon("longsword").build(),
+				longsword().srdWeapon(null).build(),
+				longsword().srdWeapon("vorpal-sword").build(),
+				bow().srdWeapon("longsword").build());
 
-		assertThat(fields(character)).containsExactly("attacks[0].srdWeapon");
+		assertThat(CharacterValidator.checkSrdWeapons(attacks, Set.of("longsword"))).containsExactly(
+				new InvalidField("attacks[2].srdWeapon", "is not an SRD weapon"));
 	}
 
 	// ---------- custom features ----------
@@ -239,14 +243,6 @@ class CharacterValidatorTest {
 	// ---------- references in the request ----------
 
 	@Test
-	void listsThatNeedTheSrdCatalogMustBeEmpty() {
-		assertThat(CharacterValidator.checkRequestReferences(true, true, List.of(), Set.of()))
-				.extracting(InvalidField::field)
-				.containsExactly("featureChoices", "spells");
-		assertThat(CharacterValidator.checkRequestReferences(false, false, List.of(), Set.of())).isEmpty();
-	}
-
-	@Test
 	void customFeatureIdsMustBeOfTheCharacterAndNotRepeated() {
 		UUID mine = UUID.randomUUID();
 		UUID other = UUID.randomUUID();
@@ -256,7 +252,7 @@ class CharacterValidatorTest {
 		sent.add(other);
 		sent.add(mine);
 
-		assertThat(CharacterValidator.checkRequestReferences(false, false, sent, Set.of(mine))).containsExactly(
+		assertThat(CharacterValidator.checkRequestReferences(sent, Set.of(mine))).containsExactly(
 				new InvalidField("customFeatures[2].id", "is not a custom feature of this character"),
 				new InvalidField("customFeatures[3].id", "is repeated"));
 	}

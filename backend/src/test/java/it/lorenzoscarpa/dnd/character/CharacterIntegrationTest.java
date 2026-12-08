@@ -207,6 +207,51 @@ class CharacterIntegrationTest {
 						.value(contains("customSubclassName", "skillExpertise", "subclass")));
 	}
 
+	/** References to the SRD catalog through JSON: names and computed fields of api.yaml. */
+	@Test
+	void srdReferencesGoThroughJson() throws Exception {
+		String body = """
+				{
+				  "name": "Vex", "race": "TIEFLING", "characterClass": "WARLOCK", "subclass": "FIEND", "level": 3,
+				  "alignment": "CHAOTIC_NEUTRAL",
+				  "abilityScores": { "STR": 8, "DEX": 14, "CON": 14, "INT": 12, "WIS": 10, "CHA": 16 },
+				  "armorClass": 12, "maxHp": 20,
+				  "featureChoices": [{ "feature": "pact-boon", "option": "pact-of-the-tome" }],
+				  "spells": [{ "spell": "burning-hands", "prepared": true }, { "spell": "eldritch-blast" }],
+				  "attacks": [{ "name": "Dagger", "kind": "MELEE", "ability": "DEX", "proficient": true,
+				                "damageDiceCount": 1, "damageDie": "D4", "damageType": "PIERCING",
+				                "srdWeapon": "dagger" }]
+				}
+				""";
+
+		perform(json(post("/characters"), body), owner)
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.featureChoices[0].feature").value("pact-boon"))
+				.andExpect(jsonPath("$.featureChoices[0].option").value("pact-of-the-tome"))
+				.andExpect(jsonPath("$.spells[*].spell").value(contains("eldritch-blast", "burning-hands")))
+				.andExpect(jsonPath("$.spells[1].name").value("Burning Hands"))
+				.andExpect(jsonPath("$.spells[1].level").value(1))
+				.andExpect(jsonPath("$.spells[1].prepared").value(false)) // warlocks do not prepare
+				.andExpect(jsonPath("$.spells[1].alwaysPrepared").value(false))
+				.andExpect(jsonPath("$.attacks[0].srdWeapon").value("dagger"));
+	}
+
+	@Test
+	void invalidSrdReferencesReturn400WithTheirIndex() throws Exception {
+		String extra = """
+				"featureChoices": [{ "feature": "fighter-fighting-style", "option": "pact-of-the-tome" }],
+				"spells": [{ "spell": "light" }],
+				"attacks": [{ "name": "Vorpal", "kind": "MELEE", "ability": "STR", "proficient": true,
+				              "damageDiceCount": 1, "damageDie": "D8", "damageType": "SLASHING",
+				              "srdWeapon": "vorpal-sword" }]""";
+
+		perform(json(post("/characters"), createBody(extra)), owner)
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.errors[*].field")
+						.value(contains("attacks[0].srdWeapon", "featureChoices[0].option", "spells")));
+	}
+
 	@Test
 	void creatingWithTheTokenOfADeletedUserReturns401() throws Exception {
 		perform(json(post("/characters"), createBody("\"level\": 1")), UUID.randomUUID())

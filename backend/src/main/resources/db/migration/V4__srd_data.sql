@@ -4408,6 +4408,7 @@ INSERT INTO srd_subclass_spells (subclass, spell_key, min_level, required_featur
     ('LIFE', 'bless', 1, NULL),
     ('LIFE', 'cure-wounds', 1, NULL),
     ('LIFE', 'death-ward', 7, NULL),
+    ('LIFE', 'guardian-of-faith', 7, NULL),
     ('LIFE', 'lesser-restoration', 3, NULL),
     ('LIFE', 'mass-cure-wounds', 9, NULL),
     ('LIFE', 'raise-dead', 9, NULL),

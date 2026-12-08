@@ -6,6 +6,7 @@ import it.lorenzoscarpa.dnd.api.model.AttackOption;
 import it.lorenzoscarpa.dnd.api.model.AttackRequest;
 import it.lorenzoscarpa.dnd.api.model.CharacterCreateRequest;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
+import it.lorenzoscarpa.dnd.api.model.CharacterSpellRequest;
 import it.lorenzoscarpa.dnd.api.model.CharacterUpdateRequest;
 import it.lorenzoscarpa.dnd.api.model.CustomFeature;
 import it.lorenzoscarpa.dnd.api.model.CustomFeatureRequest;
@@ -15,6 +16,7 @@ import it.lorenzoscarpa.dnd.api.model.DiceRoll;
 import it.lorenzoscarpa.dnd.api.model.InventoryItem;
 import it.lorenzoscarpa.dnd.api.model.InventoryItemRequest;
 import it.lorenzoscarpa.dnd.api.model.Spellcasting;
+import it.lorenzoscarpa.dnd.srd.CatalogSpell;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -26,6 +28,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 
 /**
  * Converts between API DTOs and character entities, and fills the computed fields of the sheet
@@ -73,6 +76,7 @@ final class CharacterMapper {
 				convertAll(orEmpty(request.getSavingThrowProficiencies()), AbilityKey.class));
 		entity.replaceSkillProficiencies(convertAll(orEmpty(request.getSkillProficiencies()), SkillKey.class));
 		entity.replaceSkillExpertise(convertAll(orEmpty(request.getSkillExpertise()), SkillKey.class));
+		entity.replaceFeatureChoices(toFeatureChoices(request.getFeatureChoices()));
 		entity.setArmorClass(request.getArmorClass());
 		entity.setArmorWorn(request.getArmorWorn() == null
 				? ArmorCategory.NONE
@@ -107,6 +111,7 @@ final class CharacterMapper {
 		entity.replaceSavingThrowProficiencies(convertAll(request.getSavingThrowProficiencies(), AbilityKey.class));
 		entity.replaceSkillProficiencies(convertAll(request.getSkillProficiencies(), SkillKey.class));
 		entity.replaceSkillExpertise(convertAll(request.getSkillExpertise(), SkillKey.class));
+		entity.replaceFeatureChoices(toFeatureChoices(request.getFeatureChoices()));
 		entity.setArmorClass(request.getArmorClass());
 		entity.setArmorWorn(convert(request.getArmorWorn(), ArmorCategory.class));
 		entity.setShieldEquipped(request.getShieldEquipped());
@@ -132,8 +137,12 @@ final class CharacterMapper {
 				summary.campaignId());
 	}
 
-	/** The entity must already be flushed: id, version and timestamps are set by then. */
-	static CharacterSheet toSheet(CharacterEntity entity) {
+	/**
+	 * The entity must already be flushed: id, version and timestamps are set by then.
+	 *
+	 * @param spellData the catalog data of the spells of this character, as saved
+	 */
+	static CharacterSheet toSheet(CharacterEntity entity, CharacterSpellData spellData) {
 		AbilityScores scores = entity.getAbilityScores();
 		CharacterClass characterClass = entity.getCharacterClass();
 		Subclass subclass = entity.getSubclass();
@@ -169,7 +178,7 @@ final class CharacterMapper {
 				.savingThrowProficiencies(convertAll(savingThrows, it.lorenzoscarpa.dnd.api.model.AbilityKey.class))
 				.skillProficiencies(convertAll(skills, it.lorenzoscarpa.dnd.api.model.SkillKey.class))
 				.skillExpertise(convertAll(expertise, it.lorenzoscarpa.dnd.api.model.SkillKey.class))
-				.featureChoices(List.of()) // stored with the SRD catalog
+				.featureChoices(toChoiceDtos(entity.getFeatureChoices()))
 				.armorClass(entity.getArmorClass())
 				.armorWorn(convert(entity.getArmorWorn(), it.lorenzoscarpa.dnd.api.model.ArmorCategory.class))
 				.shieldEquipped(entity.isShieldEquipped())
@@ -179,7 +188,7 @@ final class CharacterMapper {
 				.temporaryHp(entity.getTemporaryHp())
 				.inventory(toItemDtos(entity.getInventory()))
 				.attacks(entity.getAttacks().stream().map(CharacterMapper::toDto).toList())
-				.spells(List.of()) // stored with the SRD catalog
+				.spells(toSpellDtos(entity, spellData))
 				.customFeatures(entity.getCustomFeatures().stream().map(CharacterMapper::toDto).toList())
 				.hitDiceSpent(entity.getHitDiceSpent())
 				.exhaustion(entity.getExhaustion())
@@ -228,6 +237,20 @@ final class CharacterMapper {
 	private static AbilityScores toDomain(it.lorenzoscarpa.dnd.api.model.AbilityScores dto) {
 		return new AbilityScores(
 				dto.getSTR(), dto.getDEX(), dto.getCON(), dto.getINT(), dto.getWIS(), dto.getCHA());
+	}
+
+	/** In the order of the request (null on create = none), for the index in the error fields. */
+	static List<FeatureChoice> toFeatureChoices(Collection<it.lorenzoscarpa.dnd.api.model.FeatureChoice> choices) {
+		return choices == null
+				? List.of()
+				: choices.stream().map(choice -> new FeatureChoice(choice.getFeature(), choice.getOption())).toList();
+	}
+
+	/** In the order of the request (null on create = none); {@code prepared} defaults to false. */
+	static List<CharacterSpell> toSpells(List<CharacterSpellRequest> spells) {
+		return orEmpty(spells).stream()
+				.map(spell -> new CharacterSpell(spell.getSpell(), Boolean.TRUE.equals(spell.getPrepared())))
+				.toList();
 	}
 
 	private static List<InventoryItemEntity> toItems(List<InventoryItemRequest> items) {
@@ -328,6 +351,44 @@ final class CharacterMapper {
 				.sorted(BY_NAME)
 				.map(item -> new InventoryItem(item.getId(), item.getName(), item.getQuantity(), item.getNotes()))
 				.toList();
+	}
+
+	/** Sorted by feature and option: the entity stores a set, which has no order of its own. */
+	private static List<it.lorenzoscarpa.dnd.api.model.FeatureChoice> toChoiceDtos(Set<FeatureChoice> choices) {
+		return choices.stream()
+				.sorted(Comparator.comparing(FeatureChoice::feature).thenComparing(FeatureChoice::option))
+				.map(choice -> new it.lorenzoscarpa.dnd.api.model.FeatureChoice(choice.feature(), choice.option()))
+				.toList();
+	}
+
+	/** Saved spells and those always prepared by the subclass, sorted by level and name. */
+	private static List<it.lorenzoscarpa.dnd.api.model.CharacterSpell> toSpellDtos(CharacterEntity entity,
+			CharacterSpellData spellData) {
+		List<it.lorenzoscarpa.dnd.api.model.CharacterSpell> spells = new ArrayList<>();
+		for (CharacterSpell spell : entity.getSpells()) {
+			CatalogSpell data = spellData.spells().get(spell.spell()); // present: foreign key to the catalog
+			spells.add(spellDto(data, spell.prepared(), false));
+		}
+		Set<String> chosenOptions = entity.getFeatureChoices().stream()
+				.map(FeatureChoice::option)
+				.collect(Collectors.toSet());
+		for (CatalogSpell data : SpellRules.alwaysPrepared(
+				entity.getSubclass(), entity.getLevel(), spellData.subclassSpells(), chosenOptions)) {
+			spells.add(spellDto(data, true, true));
+		}
+		spells.sort(Comparator.comparing(it.lorenzoscarpa.dnd.api.model.CharacterSpell::getLevel)
+				.thenComparing(it.lorenzoscarpa.dnd.api.model.CharacterSpell::getName));
+		return spells;
+	}
+
+	private static it.lorenzoscarpa.dnd.api.model.CharacterSpell spellDto(CatalogSpell data, boolean prepared,
+			boolean alwaysPrepared) {
+		return new it.lorenzoscarpa.dnd.api.model.CharacterSpell()
+				.spell(data.key())
+				.name(data.name())
+				.level(data.level())
+				.prepared(prepared)
+				.alwaysPrepared(alwaysPrepared);
 	}
 
 	private static Attack toDto(AttackEntity attack) {

@@ -30,9 +30,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class CombatService {
 
 	private final CharacterRepository characterRepository;
+	private final CharacterSpellDataLoader spellDataLoader;
 
-	CombatService(CharacterRepository characterRepository) {
+	CombatService(CharacterRepository characterRepository, CharacterSpellDataLoader spellDataLoader) {
 		this.characterRepository = characterRepository;
+		this.spellDataLoader = spellDataLoader;
 	}
 
 	@Transactional
@@ -209,7 +211,8 @@ public class CombatService {
 	 * possible here: we hold the row lock, so nobody else has changed the row since we read it.
 	 */
 	private CharacterSheet save(CharacterEntity character) {
-		return CharacterMapper.toSheet(characterRepository.saveAndFlush(character));
+		CharacterEntity saved = characterRepository.saveAndFlush(character);
+		return CharacterMapper.toSheet(saved, spellDataLoader.load(saved));
 	}
 
 	private static int effectiveMaxHp(CharacterEntity character) {

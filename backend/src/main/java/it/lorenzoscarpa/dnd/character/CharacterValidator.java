@@ -23,18 +23,10 @@ final class CharacterValidator {
 
 	/**
 	 * Checks what must hold before the request is applied to the character: the ids of the custom
-	 * features must be of this character (and not repeated), and the lists that need the SRD
-	 * catalog must be empty until it is imported.
+	 * features must be of this character, and not repeated.
 	 */
-	static List<InvalidField> checkRequestReferences(boolean hasFeatureChoices, boolean hasSpells,
-			List<UUID> customFeatureIds, Set<UUID> existingFeatureIds) {
+	static List<InvalidField> checkRequestReferences(List<UUID> customFeatureIds, Set<UUID> existingFeatureIds) {
 		List<InvalidField> errors = new ArrayList<>();
-		if (hasFeatureChoices) {
-			errors.add(new InvalidField("featureChoices", "SRD data is not available yet: must be empty"));
-		}
-		if (hasSpells) {
-			errors.add(new InvalidField("spells", "SRD data is not available yet: must be empty"));
-		}
 		Set<UUID> seen = new HashSet<>();
 		for (int i = 0; i < customFeatureIds.size(); i++) {
 			UUID id = customFeatureIds.get(i);
@@ -134,11 +126,19 @@ final class CharacterValidator {
 				errors.add(new InvalidField(prefix + "longRange",
 						"requires normalRange and must be greater than or equal to it"));
 			}
-			// Temporary, until the SRD catalog is imported: there is nothing to check the key against.
-			if (attack.getSrdWeapon() != null) {
-				errors.add(new InvalidField(prefix + "srdWeapon", "SRD data is not available yet: must be absent"));
+		}
+	}
+
+	/** @param srdWeapons the keys of {@code srdWeapon} that exist in the catalog */
+	static List<InvalidField> checkSrdWeapons(List<AttackEntity> attacks, Set<String> srdWeapons) {
+		List<InvalidField> errors = new ArrayList<>();
+		for (int i = 0; i < attacks.size(); i++) {
+			String key = attacks.get(i).getSrdWeapon();
+			if (key != null && !srdWeapons.contains(key)) {
+				errors.add(new InvalidField("attacks[" + i + "].srdWeapon", "is not an SRD weapon"));
 			}
 		}
+		return errors;
 	}
 
 	private static void checkCustomFeatures(List<CustomFeatureEntity> features, List<InvalidField> errors) {

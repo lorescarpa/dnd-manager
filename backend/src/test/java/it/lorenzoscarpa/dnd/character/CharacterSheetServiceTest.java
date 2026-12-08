@@ -16,7 +16,6 @@ import it.lorenzoscarpa.dnd.api.model.AttackRequest;
 import it.lorenzoscarpa.dnd.api.model.CharacterClass;
 import it.lorenzoscarpa.dnd.api.model.CharacterCreateRequest;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
-import it.lorenzoscarpa.dnd.api.model.CharacterSpellRequest;
 import it.lorenzoscarpa.dnd.api.model.CharacterUpdateRequest;
 import it.lorenzoscarpa.dnd.api.model.CustomFeature;
 import it.lorenzoscarpa.dnd.api.model.CustomFeatureRequest;
@@ -25,7 +24,6 @@ import it.lorenzoscarpa.dnd.api.model.DeathSaves;
 import it.lorenzoscarpa.dnd.api.model.DiceRoll;
 import it.lorenzoscarpa.dnd.api.model.Die;
 import it.lorenzoscarpa.dnd.api.model.DraconicAncestry;
-import it.lorenzoscarpa.dnd.api.model.FeatureChoice;
 import it.lorenzoscarpa.dnd.api.model.Race;
 import it.lorenzoscarpa.dnd.api.model.Recharge;
 import it.lorenzoscarpa.dnd.api.model.SkillKey;
@@ -354,16 +352,6 @@ class CharacterSheetServiceTest {
 						.containsExactly("draconicAncestry", "subclass", "subrace"));
 
 		assertThat(characterService.listOwnedBy(owner)).isEmpty();
-	}
-
-	@Test
-	void spellsAndFeatureChoicesAreRejectedUntilTheSrdCatalogIsImported() {
-		assertThatExceptionOfType(InvalidCharacterException.class)
-				.isThrownBy(() -> characterService.create(dwarf()
-						.spells(List.of(new CharacterSpellRequest("fire-bolt")))
-						.featureChoices(Set.of(new FeatureChoice("fighting-style", "fighting-style-defense"))), owner))
-				.satisfies(e -> assertThat(e.getErrors()).extracting(InvalidField::field)
-						.containsExactly("featureChoices", "spells"));
 	}
 
 	@Test

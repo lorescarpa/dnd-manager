@@ -7,13 +7,16 @@ import it.lorenzoscarpa.dnd.character.Subclass;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -96,4 +99,29 @@ public class SrdSpellEntity {
 	@Enumerated(EnumType.STRING)
 	@Column(name = "subclass")
 	private Set<Subclass> subclasses = new HashSet<>();
+
+	/**
+	 * Subclasses that give the spell (domain, oath and circle spells, the Fiend expanded list), with
+	 * their prerequisites: a Land spell can appear once for each terrain.
+	 */
+	@ElementCollection
+	@Fetch(FetchMode.SUBSELECT)
+	@CollectionTable(name = "srd_subclass_spells", joinColumns = @JoinColumn(name = "spell_key"))
+	private List<SubclassGrant> subclassGrants = new ArrayList<>();
+
+	@Embeddable
+	@Getter
+	@NoArgsConstructor(access = AccessLevel.PROTECTED)
+	public static class SubclassGrant {
+
+		@Enumerated(EnumType.STRING)
+		private Subclass subclass;
+
+		@Column(name = "min_level")
+		private int minLevel;
+
+		/** The feature choice that gives the spell (a Land terrain); null if none is needed. */
+		@Column(name = "required_feature")
+		private String requiredFeature;
+	}
 }

@@ -1,6 +1,8 @@
 package it.lorenzoscarpa.dnd.srd;
 
 import it.lorenzoscarpa.dnd.character.CharacterClass;
+import it.lorenzoscarpa.dnd.character.Subclass;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.repository.Repository;
@@ -21,4 +23,12 @@ public interface SrdSpellRepository extends Repository<SrdSpellEntity, String> {
 	List<SrdSpellEntity> findByClassesContainingOrderByLevelAscNameAsc(CharacterClass characterClass);
 
 	List<SrdSpellEntity> findByClassesContainingAndLevelOrderByNameAsc(CharacterClass characterClass, int level);
+
+	List<SrdSpellEntity> findByKeyIn(Collection<String> keys);
+
+	/**
+	 * Spells given by the subclass. "SubclassGrantsSubclass" walks into the collection (a join);
+	 * Distinct because a Land spell can be given by more than one terrain.
+	 */
+	List<SrdSpellEntity> findDistinctBySubclassGrantsSubclass(Subclass subclass);
 }

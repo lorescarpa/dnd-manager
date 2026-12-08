@@ -140,6 +140,12 @@ public class CharacterEntity {
 	@Column(name = "skill", nullable = false)
 	private Set<SkillKey> skillExpertise = new HashSet<>();
 
+	/** Options chosen for the SRD features; validated against the catalog by the service. */
+	@Getter(AccessLevel.NONE)
+	@ElementCollection
+	@CollectionTable(name = "character_feature_choices", joinColumns = @JoinColumn(name = "character_id"))
+	private Set<FeatureChoice> featureChoices = new HashSet<>();
+
 	@Setter
 	@Column(name = "armor_class", nullable = false)
 	private int armorClass;
@@ -180,6 +186,12 @@ public class CharacterEntity {
 	@OneToMany(mappedBy = "character", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("position")
 	private List<AttackEntity> attacks = new ArrayList<>();
+
+	/** Spells saved by the user; those always prepared by the subclass are computed, not saved. */
+	@Getter(AccessLevel.NONE)
+	@ElementCollection
+	@CollectionTable(name = "character_spells", joinColumns = @JoinColumn(name = "character_id"))
+	private Set<CharacterSpell> spells = new HashSet<>();
 
 	/** Saved and deleted with the character, in the order sent by the client. */
 	@Getter(AccessLevel.NONE)
@@ -263,6 +275,24 @@ public class CharacterEntity {
 	public void replaceSkillExpertise(Collection<SkillKey> skills) {
 		skillExpertise.clear();
 		skillExpertise.addAll(skills);
+	}
+
+	public Set<FeatureChoice> getFeatureChoices() {
+		return Collections.unmodifiableSet(featureChoices);
+	}
+
+	public void replaceFeatureChoices(Collection<FeatureChoice> choices) {
+		featureChoices.clear();
+		featureChoices.addAll(choices);
+	}
+
+	public Set<CharacterSpell> getSpells() {
+		return Collections.unmodifiableSet(spells);
+	}
+
+	public void replaceSpells(Collection<CharacterSpell> newSpells) {
+		spells.clear();
+		spells.addAll(newSpells);
 	}
 
 	public Set<Condition> getConditions() {

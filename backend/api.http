@@ -211,7 +211,9 @@ Content-Type: application/json
   "savingThrowProficiencies": ["STR", "CON"],
   "skillProficiencies": ["ATHLETICS", "PERCEPTION"],
   "skillExpertise": [],
-  "featureChoices": [],
+  "featureChoices": [
+    { "feature": "fighter-fighting-style", "option": "fighter-fighting-style-defense" }
+  ],
   "armorClass": 16,
   "armorWorn": "MEDIUM",
   "shieldEquipped": false,
@@ -226,10 +228,10 @@ Content-Type: application/json
   "attacks": [
     { "name": "Battleaxe", "kind": "MELEE", "ability": "STR", "proficient": true,
       "damageDiceCount": 1, "damageDie": "D8", "versatileDie": "D10", "damageType": "SLASHING",
-      "properties": ["VERSATILE"] },
+      "properties": ["VERSATILE"], "srdWeapon": "battleaxe" },
     { "name": "Handaxe", "kind": "MELEE", "ability": "STR", "proficient": true,
       "damageDiceCount": 1, "damageDie": "D6", "damageType": "SLASHING",
-      "properties": ["LIGHT", "THROWN"], "normalRange": 20, "longRange": 60 }
+      "properties": ["LIGHT", "THROWN"], "normalRange": 20, "longRange": 60, "srdWeapon": "handaxe" }
   ],
   "spells": [],
   "customFeatures": [
@@ -268,6 +270,48 @@ Content-Type: application/json
   "attacks": [],
   "spells": [],
   "customFeatures": []
+}
+
+### Chierica della Vita di 3° livello: gli incantesimi di dominio compaiono nella risposta
+### con alwaysPrepared = true, senza inviarli; prepared vale solo per gli incantesimi di livello ≥ 1
+POST {{baseUrl}}/characters
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{
+  "name": "Mira",
+  "race": "HUMAN",
+  "characterClass": "CLERIC",
+  "subclass": "LIFE",
+  "level": 3,
+  "alignment": "LAWFUL_GOOD",
+  "abilityScores": { "STR": 12, "DEX": 10, "CON": 14, "INT": 10, "WIS": 16, "CHA": 12 },
+  "armorClass": 16,
+  "maxHp": 20,
+  "spells": [
+    { "spell": "sacred-flame" },
+    { "spell": "guidance" },
+    { "spell": "detect-magic", "prepared": true },
+    { "spell": "hold-person" }
+  ]
+}
+
+### Incantesimo fuori lista e scelta non valida → 400 con l'indice in errors[].field
+POST {{baseUrl}}/characters
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{
+  "name": "Vex",
+  "race": "TIEFLING",
+  "characterClass": "WARLOCK",
+  "level": 2,
+  "alignment": "CHAOTIC_NEUTRAL",
+  "abilityScores": { "STR": 8, "DEX": 14, "CON": 14, "INT": 12, "WIS": 10, "CHA": 16 },
+  "armorClass": 12,
+  "maxHp": 15,
+  "featureChoices": [{ "feature": "eldritch-invocations", "option": "eldritch-invocation-agonizing-blast" }],
+  "spells": [{ "spell": "fireball" }]
 }
 
 ### Il DM legge un personaggio non suo e non in campagna → 404

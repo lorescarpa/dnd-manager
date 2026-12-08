@@ -30,7 +30,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * mapping of the read-only entities.
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
-@Import(TestcontainersConfiguration.class)
+@Import({ TestcontainersConfiguration.class, SrdCatalog.class })
 class SrdCatalogTest {
 
 	@Autowired
@@ -41,6 +41,9 @@ class SrdCatalogTest {
 
 	@Autowired
 	private SrdFeatureRepository featureRepository;
+
+	@Autowired
+	private SrdCatalog catalog;
 
 	@Autowired
 	private JdbcTemplate jdbc;
@@ -56,7 +59,7 @@ class SrdCatalogTest {
 			"srd_features, 407",
 			"srd_weapons, 35", // 37 in the dataset, without net and blowgun
 			"srd_class_spellcasting, 160", // 8 spellcasting classes × 20 levels
-			"srd_subclass_spells, 85" })
+			"srd_subclass_spells, 86" }) // 85 in the dataset, plus Guardian of Faith (Life)
 	void catalogSizes(String table, int rows) {
 		assertThat(jdbc.queryForObject("select count(*) from " + table, Integer.class)).isEqualTo(rows);
 	}
@@ -255,6 +258,62 @@ class SrdCatalogTest {
 				select min_level || ' ' || required_feature from srd_subclass_spells
 				where subclass = 'LAND' and spell_key = 'hold-person'""", String.class))
 				.contains("3 circle-of-the-land-arctic");
+	}
+
+	/** Missing in the dataset, added by the import script (docs/decisions.md). */
+	@Test
+	void lifeDomainHasBothSeventhLevelSpells() {
+		assertThat(jdbc.queryForList("""
+				select spell_key from srd_subclass_spells
+				where subclass = 'LIFE' and min_level = 7 order by spell_key""", String.class))
+				.containsExactly("death-ward", "guardian-of-faith");
+	}
+
+	// ---------- values for the character rules (SrdCatalog) ----------
+
+	@Test
+	void classTableRowWithThePactSlotsAtTheirLevel() {
+		assertThat(catalog.spellcasting(CharacterClass.WARLOCK, 5)).contains(
+				new CatalogSpellcasting(3, 6, List.of(0, 0, 2, 0, 0, 0, 0, 0, 0)));
+		assertThat(catalog.spellcasting(CharacterClass.WIZARD, 3)).contains(
+				new CatalogSpellcasting(3, null, List.of(4, 2, 0, 0, 0, 0, 0, 0, 0)));
+		assertThat(catalog.spellcasting(CharacterClass.FIGHTER, 3)).isEmpty();
+	}
+
+	@Test
+	void subclassSpellsWithTheirPrerequisites() {
+		List<CatalogSubclassSpell> land = catalog.subclassSpells(Subclass.LAND);
+
+		assertThat(land).hasSize(56); // 7 terrains × 4 spell levels × 2 spells
+		assertThat(land).filteredOn(granted -> granted.spell().key().equals("hold-person"))
+				.extracting(CatalogSubclassSpell::minLevel, CatalogSubclassSpell::requiredFeature)
+				.contains(tuple(3, "circle-of-the-land-arctic"));
+		assertThat(catalog.subclassSpells(Subclass.LIFE))
+				.extracting(granted -> granted.spell().key())
+				.contains("bless", "guardian-of-faith");
+		assertThat(catalog.subclassSpells(Subclass.BERSERKER)).isEmpty();
+	}
+
+	@Test
+	void spellsAndWeaponsByKeyIgnoreTheUnknownOnes() {
+		assertThat(catalog.spells(List.of("fireball", "vorpal-bolt"))).containsOnlyKeys("fireball")
+				.containsValue(new CatalogSpell("fireball", "Fireball", 3,
+						java.util.Set.of(CharacterClass.SORCERER, CharacterClass.WIZARD)));
+		assertThat(catalog.existingWeapons(List.of("dagger", "vorpal-sword"))).containsExactly("dagger");
+		assertThat(catalog.spells(List.of())).isEmpty();
+		assertThat(catalog.existingWeapons(List.of())).isEmpty();
+	}
+
+	@Test
+	void featuresOfTheClassWithOptionsAndCounts() {
+		Map<String, CatalogFeature> warlock = catalog.features(CharacterClass.WARLOCK);
+
+		assertThat(warlock.get("eldritch-invocations").choiceCounts()).first()
+				.isEqualTo(new CatalogFeature.ChoiceCount(2, 2));
+		assertThat(warlock.get("eldritch-invocations").options().get("eldritch-invocation-thirsting-blade"))
+				.isEqualTo(new CatalogFeature.Option("eldritch-invocation-thirsting-blade", 5, "pact-of-the-blade", null));
+		assertThat(warlock).containsKey("pact-of-the-blade"); // options are features too
+		assertThat(warlock.values()).extracting(CatalogFeature::characterClass).containsOnly(CharacterClass.WARLOCK);
 	}
 
 	// ---------- weapons ----------
