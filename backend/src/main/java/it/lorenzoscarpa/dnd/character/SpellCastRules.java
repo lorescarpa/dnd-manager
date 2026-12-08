@@ -72,6 +72,9 @@ final class SpellCastRules {
 			errors.add(new InvalidField("method",
 					"MYSTIC_ARCANUM is not available yet: its uses come with the automated features"));
 		}
+		if (method == CastMethod.FEATURE) {
+			errors.add(new InvalidField("method", "FEATURE is not available yet: it comes with the automated features"));
+		}
 		return errors;
 	}
 
@@ -113,7 +116,7 @@ final class SpellCastRules {
 				checkPrepared(caster, spell, prepared);
 				yield castWithPactSlot(caster, spell);
 			}
-			case MYSTIC_ARCANUM -> throw new IllegalArgumentException("Refused by checkRequest");
+			case MYSTIC_ARCANUM, FEATURE -> throw new IllegalArgumentException("Refused by checkRequest");
 		};
 	}
 

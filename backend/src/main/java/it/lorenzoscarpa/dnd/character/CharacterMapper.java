@@ -238,7 +238,10 @@ final class CharacterMapper {
 								CharacterRules.racialResistances(entity.getRace(), entity.getDraconicAncestry()),
 								it.lorenzoscarpa.dnd.api.model.DamageType.class))
 						.immunities(List.of())
-						.vulnerabilities(List.of()));
+						.vulnerabilities(List.of()))
+				// Placeholders until the automated features are implemented (docs/domain.md).
+				.attacksPerAction(1)
+				.features(List.of());
 	}
 
 	// ---------- helpers: requests ----------
@@ -467,7 +470,10 @@ final class CharacterMapper {
 					.damageType(convert(attack.getDamageType(), it.lorenzoscarpa.dnd.api.model.DamageType.class))
 					.criticalRange(criticalRange)
 					.normalRange(attack.getNormalRange())
-					.longRange(attack.getLongRange()));
+					.longRange(attack.getLongRange())
+					.criticalExtraDice(0) // from here on, placeholders until the automated features
+					.oncePerTurnDamage(List.of())
+					.bonusActionDamage(null));
 		}
 		int strength = modifier.applyAsInt(AbilityKey.STR);
 		options.add(new AttackOption()
@@ -480,7 +486,10 @@ final class CharacterMapper {
 				.damageType(it.lorenzoscarpa.dnd.api.model.DamageType.BLUDGEONING)
 				.criticalRange(criticalRange)
 				.normalRange(null)
-				.longRange(null));
+				.longRange(null)
+				.criticalExtraDice(0)
+				.oncePerTurnDamage(List.of())
+				.bonusActionDamage(null));
 		return options;
 	}
 

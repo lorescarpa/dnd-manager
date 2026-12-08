@@ -69,6 +69,12 @@ class SpellCastRulesTest {
 				new InvalidField("method", "MYSTIC_ARCANUM is not available yet: its uses come with the automated features"));
 	}
 
+	@Test
+	void featureMethodIsRefusedUntilTheAutomatedFeatures() {
+		assertThat(SpellCastRules.checkRequest(CastMethod.FEATURE, null)).containsExactly(
+				new InvalidField("method", "FEATURE is not available yet: it comes with the automated features"));
+	}
+
 	// ---------- who can cast ----------
 
 	@Test

@@ -505,6 +505,32 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /characters/{id}/active-effects/{effect}:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+      - name: effect
+        in: path
+        required: true
+        description: Chiave dell'effetto attivo (es. `RAGE`, `WILD_SHAPE`).
+        schema:
+          $ref: "#/components/schemas/CatalogKey"
+    delete:
+      tags: [Combat]
+      operationId: endActiveEffect
+      summary: Termina un effetto attivo
+      description: |
+        Idempotente: un effetto non attivo non cambia nulla. Esegue quello che succede alla
+        fine dell'effetto (es. Frenesia: indebolimento + 1 quando l'Ira finisce).
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /characters/{id}/spell-casts:
     parameters:
       - $ref: "#/components/parameters/CharacterId"
@@ -516,9 +542,14 @@ paths:
         Controlla che l'incantesimo sia tra quelli del personaggio (preparato, se la classe
         prepara) e consuma la risorsa indicata da `method`. Un incantesimo a concentrazione
         termina la concentrazione precedente e inizia la nuova. Restituisce anche i valori
-        per tirare danni o cure al livello scelto; gli effetti sui bersagli non vengono
-        applicati. `422` se manca lo slot, il metodo non è ammesso (es. RITUAL per un
-        incantesimo non rituale) o il personaggio non può agire (privo di sensi o morto).
+        per tirare danni o cure al livello scelto, con i privilegi che li modificano; gli
+        effetti sui bersagli non vengono applicati. Con FEATURE l'incantesimo deve essere
+        concesso dal privilegio `feature`, che decide caratteristica, livello di lancio e
+        risorsa. `422` se manca lo slot o la risorsa, il metodo non è ammesso (es. RITUAL per
+        un incantesimo non rituale), il personaggio non può agire (privo di sensi o morto) o
+        non può lanciare incantesimi (Ira, Forma selvatica senza Incantesimi bestiali), se
+        un'opzione di metamagia non è tra le scelte del personaggio o i punti stregoneria non
+        bastano, se Sovraccarico non è ammesso.
       requestBody:
         required: true
         content:
@@ -532,6 +563,81 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SpellCastResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /characters/{id}/feature-uses:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+    post:
+      tags: [Combat]
+      operationId: useFeature
+      summary: Usa un privilegio automatizzato
+      description: |
+        Per i privilegi di tipo USO ed EFFETTO (vedi domain.md, "Privilegi automatizzati"):
+        consuma la risorsa, applica l'effetto e restituisce i valori da tirare. Ogni
+        privilegio richiede i suoi campi; un campo mancante o non previsto dà `400`. Gli
+        incantesimi concessi dai privilegi si lanciano con `castSpell` e il metodo FEATURE.
+        `404` se il personaggio non ha il privilegio; `422` se la risorsa è esaurita, il
+        costo richiede un personaggio cosciente o la regola del privilegio non è rispettata.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeatureUseRequest"
+      responses:
+        "200":
+          description: Privilegio usato.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeatureUseResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /characters/{id}/resources/{resource}/uses-spent:
+    parameters:
+      - $ref: "#/components/parameters/CharacterId"
+      - name: resource
+        in: path
+        required: true
+        description: Chiave della risorsa (es. `RAGE`, `KI`).
+        schema:
+          $ref: "#/components/schemas/CatalogKey"
+    put:
+      tags: [Combat]
+      operationId: setResourceUsesSpent
+      summary: Imposta gli usi spesi di una risorsa
+      description: |
+        Correzione manuale e casi non automatizzati (es. Sé perfetto, Ispirazione
+        superiore). `422` se il valore supera il massimo della risorsa; `404` se il
+        personaggio non ha la risorsa.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsesSpentRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/CharacterUpdated"
         "400":
           $ref: "#/components/responses/ValidationError"
         "401":
@@ -593,8 +699,10 @@ paths:
         minimo 0 per dado. Recupera slot del patto, risorse e privilegi personalizzati con
         recupero breve. `slotRecovery` applica Recupero arcano (mago) o Recupero naturale
         (druido del Circolo della Terra): una volta per riposo lungo, entro il limite del
-        privilegio. `422` se il personaggio è morto, se i dadi vita non bastano o se il
-        recupero di slot non è consentito.
+        privilegio. `songOfRestRoll` aggiunge il Canto di riposo alla cura se almeno un dado
+        vita è speso; `fiendishResilience` sceglie il tipo di Resilienza immonda (warlock dal
+        10° livello). `422` se il personaggio è morto, se i dadi vita non bastano, se il
+        recupero di slot non è consentito o se il personaggio non ha Resilienza immonda.
       requestBody:
         required: true
         content:
@@ -626,11 +734,21 @@ paths:
         Richiede almeno 1 PF (`422` altrimenti). PF al massimo effettivo (calcolato dopo la
         riduzione dell'indebolimento), PF temporanei a 0, recupero di dadi vita pari a metà
         del livello (minimo 1), tutti gli slot, le risorse e i privilegi personalizzati con
-        recupero breve o lungo; slot extra azzerati; indebolimento − 1; tiri contro la morte
-        azzerati; fine della concentrazione e degli effetti attivi.
+        recupero breve o lungo; slot extra azzerati; indebolimento − 1 (dopo l'eventuale + 1
+        di Frenesia); tiri contro la morte azzerati; fine della concentrazione e degli
+        effetti attivi, salvo Resilienza immonda. Il corpo è facoltativo: `fiendishResilience`
+        sceglie il tipo di Resilienza immonda (`422` se il personaggio non l'ha).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LongRestRequest"
       responses:
         "200":
           $ref: "#/components/responses/CharacterUpdated"
+        "400":
+          $ref: "#/components/responses/ValidationError"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1507,8 +1625,8 @@ components:
     FeatureChoice:
       type: object
       description: |
-        Opzione scelta per un privilegio di classe salendo di livello (es. stile di
-        combattimento, supplica, metamagia). Validata sul catalogo SRD (`400`): l'opzione
+        Opzione scelta per un privilegio di classe o un tratto di razza (es. stile di
+        combattimento, supplica, metamagia, trucchetto dell'alto elfo). Validata sul catalogo SRD (`400`): l'opzione
         deve appartenere al privilegio, il privilegio deve essere disponibile al livello del
         personaggio e il numero di scelte non può superare quello ammesso.
       properties:
@@ -2057,6 +2175,19 @@ components:
           allOf:
             - $ref: "#/components/schemas/Defenses"
           readOnly: true
+        attacksPerAction:
+          type: integer
+          minimum: 1
+          description: Attacchi per azione Attacco (Attacco extra, Thirsting Blade).
+          readOnly: true
+        features:
+          type: array
+          description: |
+            Privilegi automatizzati di classe, sottoclasse e razza del personaggio, con le
+            opzioni utilizzabili ora (vedi domain.md, "Privilegi automatizzati").
+          items:
+            $ref: "#/components/schemas/FeatureState"
+          readOnly: true
       required:
         - id
         - ownerId
@@ -2111,6 +2242,8 @@ components:
         - spellcasting
         - attackOptions
         - defenses
+        - attacksPerAction
+        - features
 
     # ---------- Personaggio: stato di combattimento e valori calcolati ----------
     DiceRoll:
@@ -2179,12 +2312,56 @@ components:
         name:
           type: string
         max:
-          type: integer
+          type: [integer, "null"]
+          description: Null per i contatori senza massimo (es. RELENTLESS_RAGE, OVERCHANNEL).
         used:
           type: integer
         recharge:
           $ref: "#/components/schemas/Recharge"
       required: [key, name, max, used, recharge]
+
+    FeatureKind:
+      type: string
+      description: |
+        PASSIVE: cambia i calcoli senza azioni · RESOURCE: definisce una risorsa ·
+        USE: si usa e applica subito l'effetto · EFFECT: si attiva e resta in
+        `activeEffects` · DESCRIPTIVE: solo descrizione.
+      enum: [PASSIVE, RESOURCE, USE, EFFECT, DESCRIPTIVE]
+
+    FeatureState:
+      type: object
+      properties:
+        key:
+          $ref: "#/components/schemas/SrdKey"
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/FeatureKind"
+        cost:
+          oneOf:
+            - $ref: "#/components/schemas/ActionCost"
+            - type: "null"
+          description: Null per i privilegi usati dentro un'altra azione (es. nei riposi, nel lancio).
+        resource:
+          oneOf:
+            - $ref: "#/components/schemas/CatalogKey"
+            - type: "null"
+        available:
+          type: boolean
+          description: |
+            True se si può usare ora: risorsa rimasta e, per ACTION, BONUS_ACTION e
+            REACTION, personaggio cosciente. Sempre false per PASSIVE, RESOURCE e DESCRIPTIVE.
+        dice:
+          oneOf:
+            - $ref: "#/components/schemas/DiceRoll"
+            - type: "null"
+          description: |
+            Dadi da mostrare (es. Attacco furtivo, dado d'ispirazione, Canto di riposo,
+            Soffio).
+        saveDc:
+          type: [integer, "null"]
+          description: CD da mostrare (es. CD del ki, Ira implacabile, Soffio).
+      required: [key, name, kind, cost, resource, available, dice, saveDc]
 
     Spellcasting:
       type: object
@@ -2234,6 +2411,24 @@ components:
           type: [integer, "null"]
         longRange:
           type: [integer, "null"]
+        criticalExtraDice:
+          type: integer
+          minimum: 0
+          description: Dadi dell'arma in più nei critici (Critico brutale, Attacchi selvaggi).
+        oncePerTurnDamage:
+          type: array
+          description: |
+            Danni dei privilegi una volta per turno (es. Attacco furtivo, Colpo divino), che il
+            client aggiunge al tiro.
+          items:
+            $ref: "#/components/schemas/ExtraDamage"
+        bonusActionDamage:
+          oneOf:
+            - $ref: "#/components/schemas/DiceRoll"
+            - type: "null"
+          description: |
+            Danni dell'attacco fatto con l'azione bonus (seconda arma LIGHT, colpo senz'armi
+            con Arti marziali, attacchi in mischia con Frenesia); null se non è possibile.
       required:
         - attackId
         - name
@@ -2245,6 +2440,23 @@ components:
         - criticalRange
         - normalRange
         - longRange
+        - criticalExtraDice
+        - oncePerTurnDamage
+        - bonusActionDamage
+
+    ExtraDamage:
+      type: object
+      properties:
+        feature:
+          $ref: "#/components/schemas/SrdKey"
+        roll:
+          $ref: "#/components/schemas/DiceRoll"
+        damageType:
+          oneOf:
+            - $ref: "#/components/schemas/DamageType"
+            - type: "null"
+          description: Null se è quello dell'arma.
+      required: [feature, roll, damageType]
 
     Defenses:
       type: object
@@ -2292,6 +2504,13 @@ components:
         useRelentlessEndurance:
           type: boolean
           description: Usa Tenacia implacabile se scende a 0 PF e il privilegio è disponibile. Default false.
+        relentlessRageSave:
+          type: integer
+          minimum: -10
+          maximum: 50
+          description: |
+            Totale del TS su Costituzione di Ira implacabile, se scende a 0 PF con l'Ira attiva
+            senza morire sul colpo. Con un risultato almeno pari alla CD resta a 1 PF.
       required: [amount, damageType]
       unevaluatedProperties: false
 
@@ -2315,6 +2534,9 @@ components:
             o non ha subito danni.
         relentlessEnduranceUsed:
           type: boolean
+        relentlessRageUsed:
+          type: boolean
+          description: True se Ira implacabile ha lasciato il personaggio a 1 PF.
       required:
         - character
         - damageAfterDefenses
@@ -2322,6 +2544,7 @@ components:
         - hpLost
         - concentrationCheckDc
         - relentlessEnduranceUsed
+        - relentlessRageUsed
 
     HealingRequest:
       type: object
@@ -2378,12 +2601,16 @@ components:
       description: |
         CANTRIP: trucchetto, nessuno slot · SLOT: slot di livello `slotLevel` ·
         PACT_SLOT: slot del patto (warlock) · MYSTIC_ARCANUM: Arcano mistico (warlock,
-        livelli 6–9) · RITUAL: rituale, nessuno slot (classi che lo consentono).
-      enum: [CANTRIP, SLOT, PACT_SLOT, MYSTIC_ARCANUM, RITUAL]
+        livelli 6–9) · RITUAL: rituale, nessuno slot (classi che lo consentono) ·
+        FEATURE: incantesimo concesso da un privilegio (suppliche, Retaggio infernale,
+        trucchetto dell'alto elfo), indicato in `feature`.
+      enum: [CANTRIP, SLOT, PACT_SLOT, MYSTIC_ARCANUM, RITUAL, FEATURE]
 
     SpellCastRequest:
       type: object
-      description: "`slotLevel` obbligatorio con SLOT e assente altrimenti (`400`)."
+      description: |
+        `slotLevel` obbligatorio con SLOT e assente altrimenti; `feature` obbligatorio con
+        FEATURE e assente altrimenti (`400`).
       properties:
         spell:
           $ref: "#/components/schemas/SrdKey"
@@ -2393,6 +2620,18 @@ components:
           type: integer
           minimum: 1
           maximum: 9
+        feature:
+          $ref: "#/components/schemas/SrdKey"
+        metamagic:
+          type: array
+          description: Opzioni di metamagia usate, tra quelle in `featureChoices`. Default vuoto.
+          items:
+            $ref: "#/components/schemas/SrdKey"
+          maxItems: 8
+          uniqueItems: true
+        overchannel:
+          type: boolean
+          description: Sovraccarico (mago di Invocazione dal 14°). Default false.
       required: [spell, method]
       unevaluatedProperties: false
 
@@ -2448,7 +2687,14 @@ components:
           $ref: "#/components/schemas/CharacterSheet"
         effect:
           $ref: "#/components/schemas/SpellEffect"
-      required: [character, effect]
+        selfDamage:
+          oneOf:
+            - $ref: "#/components/schemas/SpellDamage"
+            - type: "null"
+          description: |
+            Danni necrotici che il mago subisce con Sovraccarico dal secondo uso; il frontend
+            li applica con `takeDamage`.
+      required: [character, effect, selfDamage]
 
     SlotRecovery:
       type: object
@@ -2483,8 +2729,84 @@ components:
           items:
             $ref: "#/components/schemas/SlotRecovery"
           maxItems: 5
+        songOfRestRoll:
+          type: integer
+          minimum: 1
+          maximum: 12
+          description: Risultato del dado del Canto di riposo di un bardo del gruppo.
+        fiendishResilience:
+          $ref: "#/components/schemas/DamageType"
       required: [hitDiceRolls]
       unevaluatedProperties: false
+
+    LongRestRequest:
+      type: object
+      properties:
+        fiendishResilience:
+          $ref: "#/components/schemas/DamageType"
+      unevaluatedProperties: false
+
+    FeatureUseRequest:
+      type: object
+      description: |
+        Campi richiesti per privilegio (`400` se mancano o non sono previsti):
+        second-wind: `roll` (1–10) · divine-smite: `slotLevel`, `undeadOrFiend` ·
+        primeval-awareness: `slotLevel` · flexible-casting-creating-spell-slots: `slotLevel`
+        (1–5) · flexible-casting-converting-spell-slot: `slotLevel` · lay-on-hands: `amount`,
+        `self` · channel-divinity-preserve-life: `amount` · rage: `frenzy` (solo Berserker).
+        Gli altri privilegi non hanno campi.
+      properties:
+        feature:
+          $ref: "#/components/schemas/SrdKey"
+        roll:
+          type: integer
+          minimum: 1
+          maximum: 20
+        slotLevel:
+          type: integer
+          minimum: 1
+          maximum: 9
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 9999
+        self:
+          type: boolean
+        undeadOrFiend:
+          type: boolean
+        frenzy:
+          type: boolean
+      required: [feature]
+      unevaluatedProperties: false
+
+    FeatureEffect:
+      type: object
+      description: Valori da tirare o applicati dal privilegio; null se non servono.
+      properties:
+        damage:
+          oneOf:
+            - $ref: "#/components/schemas/SpellDamage"
+            - type: "null"
+          description: Es. dadi radiosi di Punizione divina, danni del Soffio.
+        saveAbility:
+          oneOf:
+            - $ref: "#/components/schemas/AbilityKey"
+            - type: "null"
+        saveDc:
+          type: [integer, "null"]
+        hpHealed:
+          type: [integer, "null"]
+          description: PF recuperati dal personaggio (es. Recuperare energie).
+      required: [damage, saveAbility, saveDc, hpHealed]
+
+    FeatureUseResult:
+      type: object
+      properties:
+        character:
+          $ref: "#/components/schemas/CharacterSheet"
+        effect:
+          $ref: "#/components/schemas/FeatureEffect"
+      required: [character, effect]
 
     # ---------- Dati di riferimento SRD ----------
     SpellSummary:

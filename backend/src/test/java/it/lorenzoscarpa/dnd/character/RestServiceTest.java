@@ -15,6 +15,7 @@ import it.lorenzoscarpa.dnd.api.model.CustomFeatureRequest;
 import it.lorenzoscarpa.dnd.api.model.DamageRequest;
 import it.lorenzoscarpa.dnd.api.model.DamageType;
 import it.lorenzoscarpa.dnd.api.model.DeathSaves;
+import it.lorenzoscarpa.dnd.api.model.LongRestRequest;
 import it.lorenzoscarpa.dnd.api.model.Race;
 import it.lorenzoscarpa.dnd.api.model.Recharge;
 import it.lorenzoscarpa.dnd.api.model.ShortRestRequest;
@@ -183,6 +184,40 @@ class RestServiceTest {
 				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
 						new InvalidField("slotRecovery",
 								"is not available yet: its use comes with the automated features; must be empty")));
+	}
+
+	@Test
+	void songOfRestAndFiendishResilienceAreRejectedSortedByField() {
+		ShortRestRequest request = new ShortRestRequest(List.of(3)).songOfRestRoll(4)
+				.fiendishResilience(DamageType.FIRE).slotRecovery(List.of(new SlotRecovery(1, 1)));
+
+		assertThatExceptionOfType(InvalidCharacterException.class)
+				.isThrownBy(() -> combatService.shortRest(id, request, owner))
+				.satisfies(e -> assertThat(e.getErrors()).extracting(InvalidField::field)
+						.containsExactly("fiendishResilience", "slotRecovery", "songOfRestRoll"));
+		assertThat(characterService.get(id, owner).getVersion()).isZero();
+	}
+
+	@Test
+	void longRestWithFiendishResilienceIsRejected() {
+		damage(5);
+		int version = characterService.get(id, owner).getVersion();
+
+		assertThatExceptionOfType(InvalidCharacterException.class)
+				.isThrownBy(() -> combatService.longRest(id, new LongRestRequest().fiendishResilience(DamageType.FIRE),
+						owner))
+				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
+						new InvalidField("fiendishResilience", "is not available yet: it comes with the automated features; must be absent")));
+		assertThat(characterService.get(id, owner).getVersion()).isEqualTo(version);
+	}
+
+	@Test
+	void longRestWithAnEmptyBodyIsALongRest() {
+		damage(5);
+
+		CharacterSheet sheet = combatService.longRest(id, new LongRestRequest(), owner);
+
+		assertThat(sheet.getCurrentHp()).isEqualTo(sheet.getEffectiveMaxHp());
 	}
 
 	@Test

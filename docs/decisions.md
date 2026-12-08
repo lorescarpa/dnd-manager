@@ -219,3 +219,15 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Tratti di razza da importare**: tratti per razza e sottorazza e le opzioni del trucchetto
   dell'alto elfo, nella stessa migrazione di `class_specific`.
 - **Tabella delle razze**: unica, con la colonna Razza in più; Liv. è il livello del personaggio.
+- **API dei privilegi**: un solo endpoint, `POST /characters/{id}/feature-uses`, con campi
+  facoltativi validati per privilegio (`400` se mancano o non sono previsti), invece di un
+  endpoint per privilegio: una trentina di privilegi usano in tutto 6 campi. Gli effetti
+  terminano con `DELETE /characters/{id}/active-effects/{effect}`, idempotente come la fine della
+  concentrazione e ammesso anche per Resilienza immonda; la correzione manuale delle risorse usa
+  `PUT /characters/{id}/resources/{resource}/uses-spent`. Rientrano nella riga "Azioni di
+  combattimento e riposi" dei permessi.
+- **Valori dei privilegi nella scheda**: i dadi e le CD da mostrare (Attacco furtivo, dado
+  d'ispirazione, CD del ki, CD di Ira implacabile, Soffio…) stanno nella voce del privilegio
+  (`features[].dice`, `features[].saveDc`), non in campi dedicati della scheda.
+- **Contatori**: `Resource.max` è null per le risorse senza massimo che contano gli usi (Ira
+  implacabile, Sovraccarico).

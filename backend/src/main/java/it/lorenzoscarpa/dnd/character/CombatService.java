@@ -3,6 +3,7 @@ package it.lorenzoscarpa.dnd.character;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
 import it.lorenzoscarpa.dnd.api.model.DamageRequest;
 import it.lorenzoscarpa.dnd.api.model.DamageResult;
+import it.lorenzoscarpa.dnd.api.model.LongRestRequest;
 import it.lorenzoscarpa.dnd.api.model.ShortRestRequest;
 import it.lorenzoscarpa.dnd.api.model.SpellCastRequest;
 import it.lorenzoscarpa.dnd.api.model.SpellCastResult;
@@ -54,10 +55,17 @@ public class CombatService {
 	@Transactional
 	public DamageResult takeDamage(UUID characterId, DamageRequest request, UUID userId) {
 		CharacterEntity character = lockOwned(characterId, userId);
+		List<InvalidField> unavailable = new ArrayList<>();
+		if (request.getRelentlessRageSave() != null) {
+			unavailable.add(notAvailableYet("relentlessRageSave"));
+		}
 		if (Boolean.TRUE.equals(request.getUseRelentlessEndurance())) {
 			// Its availability is a resource used, saved from the automated features phase on.
-			throw new InvalidCharacterException(List.of(new InvalidField("useRelentlessEndurance",
-					"automated features are not available yet: must be false")));
+			unavailable.add(new InvalidField("useRelentlessEndurance",
+					"automated features are not available yet: must be false"));
+		}
+		if (!unavailable.isEmpty()) {
+			throw new InvalidCharacterException(unavailable);
 		}
 		CombatRules.DamageOutcome outcome = CombatRules.takeDamage(character.vitalState(), request.getAmount(),
 				DamageType.valueOf(request.getDamageType().name()), Boolean.TRUE.equals(request.getCritical()),
@@ -74,7 +82,8 @@ public class CombatService {
 				.concentrationCheckDc(sheet.getConcentration() != null && damage > 0
 						? CombatRules.concentrationCheckDc(damage)
 						: null)
-				.relentlessEnduranceUsed(false);
+				.relentlessEnduranceUsed(false)
+				.relentlessRageUsed(false);
 	}
 
 	@Transactional
@@ -137,6 +146,11 @@ public class CombatService {
 		});
 	}
 
+	/** A request field of the automated features (docs/api.yaml), accepted from that phase on. */
+	private static InvalidField notAvailableYet(String field) {
+		return new InvalidField(field, "is not available yet: it comes with the automated features; must be absent");
+	}
+
 	// ---------- spells ----------
 
 	/**
@@ -149,6 +163,15 @@ public class CombatService {
 		CharacterEntity character = lockOwned(characterId, userId);
 		CastMethod method = CastMethod.valueOf(request.getMethod().name());
 		List<InvalidField> errors = new ArrayList<>(SpellCastRules.checkRequest(method, request.getSlotLevel()));
+		if (request.getFeature() != null) {
+			errors.add(notAvailableYet("feature"));
+		}
+		if (request.getMetamagic() != null && !request.getMetamagic().isEmpty()) {
+			errors.add(notAvailableYet("metamagic"));
+		}
+		if (Boolean.TRUE.equals(request.getOverchannel())) {
+			errors.add(notAvailableYet("overchannel"));
+		}
 		Optional<CatalogSpellDetails> found = srdCatalog.spellDetails(request.getSpell());
 		if (found.isEmpty()) {
 			errors.add(new InvalidField("spell", "is not an SRD spell"));
@@ -175,7 +198,7 @@ public class CombatService {
 		SpellCastRules.Effect effect = SpellCastRules.effect(spell, cast.castLevel(), level, modifier,
 				CharacterRules.spellAttackBonus(proficiencyBonus, modifier),
 				CharacterRules.spellSaveDc(proficiencyBonus, modifier));
-		return new SpellCastResult(sheet, CharacterMapper.toDto(effect));
+		return new SpellCastResult(sheet, CharacterMapper.toDto(effect), null); // no Overchannel yet
 	}
 
 	/** The spells, slots and state of the character, as the cast rules need them. */
@@ -223,7 +246,14 @@ public class CombatService {
 				errors.add(new InvalidField("slotRecovery",
 						"is not available yet: its use comes with the automated features; must be empty"));
 			}
+			if (request.getSongOfRestRoll() != null) {
+				errors.add(notAvailableYet("songOfRestRoll"));
+			}
+			if (request.getFiendishResilience() != null) {
+				errors.add(notAvailableYet("fiendishResilience"));
+			}
 			if (!errors.isEmpty()) {
+				errors.sort(Comparator.comparing(InvalidField::field));
 				throw new InvalidCharacterException(errors);
 			}
 			RestRules.ShortRestOutcome outcome = RestRules.shortRest(character.vitalState(),
@@ -240,9 +270,21 @@ public class CombatService {
 		});
 	}
 
+	/**
+	 * A long rest without choices: the same as a request with no body. Transactional on its own: a
+	 * call inside the class does not go through the Spring proxy.
+	 */
 	@Transactional
 	public CharacterSheet longRest(UUID characterId, UUID userId) {
+		return longRest(characterId, null, userId);
+	}
+
+	@Transactional
+	public CharacterSheet longRest(UUID characterId, LongRestRequest request, UUID userId) {
 		return change(characterId, userId, character -> {
+			if (request != null && request.getFiendishResilience() != null) {
+				throw new InvalidCharacterException(List.of(notAvailableYet("fiendishResilience")));
+			}
 			RestRules.LongRestOutcome outcome = RestRules.longRest(character.vitalState(),
 					character.getHitDiceSpent(), character.getLevel(), character.getExhaustion(), character.getMaxHp());
 			character.applyVitalState(outcome.state());
