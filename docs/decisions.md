@@ -198,9 +198,11 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Incantesimi oltre i limiti**: il trucchetto in più del Circolo della Terra, i 3 trucchetti del
   Patto del tomo, i rituali di Book of Ancient Secrets e gli incantesimi di Arcano mistico si
   aggiungono ai limiti di classe; la regola "Incantesimi del personaggio" li elenca.
-- **Suppliche che concedono incantesimi**: nuovo metodo di lancio `INVOCATION`, con la supplica nel
-  campo `feature`. L'incantesimo non deve essere tra quelli del personaggio; quelle a volontà non
-  consumano nulla, le altre consumano uno slot del patto e un uso per riposo lungo.
+- **Incantesimi concessi dai privilegi**: un solo nuovo metodo di lancio, `FEATURE`, con il
+  privilegio nel campo `feature`, per suppliche, Retaggio infernale e trucchetto dell'alto elfo. Il
+  privilegio decide caratteristica, livello di lancio e risorsa consumata, anche senza classe da
+  incantatore. L'incantesimo non deve essere tra quelli del personaggio; le suppliche a volontà non
+  consumano nulla, le altre uno slot del patto e un uso per riposo lungo.
 - **Maestria negli incantesimi e Incantesimo distintivo**: descrittivi, perché richiedono scelte di
   incantesimi che il catalogo non registra; l'utente corregge a mano slot e risorse.
 - **Nuovi dati nelle richieste**: `songOfRestRoll` e `fiendishResilience` nei riposi, `metamagic` e
@@ -210,3 +212,10 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   bestia; i danni in eccesso si inviano con le normali azioni di danno.
 - **Resilienza immonda**: l'effetto resta dopo il riposo lungo finché l'utente non sceglie un altro
   tipo; è l'unica eccezione alla fine degli effetti attivi nel riposo lungo.
+- **Trucchetto dell'alto elfo**: scelto in `featureChoices`, non in `spells`, così resta fuori dai
+  limiti di classe.
+- **Tenacia implacabile**: resta il flag `relentlessEnduranceUsed` già nell'API, senza convertirlo
+  in una risorsa.
+- **Tratti di razza da importare**: tratti per razza e sottorazza e le opzioni del trucchetto
+  dell'alto elfo, nella stessa migrazione di `class_specific`.
+- **Tabella delle razze**: unica, con la colonna Razza in più; Liv. è il livello del personaggio.

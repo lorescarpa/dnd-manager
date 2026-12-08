@@ -356,12 +356,12 @@ scelti, Attacco furtivo già usato nel turno, risultati dei tiri, registro del c
 #### Come leggere l'elenco
 
 Ogni classe ha una tabella con i privilegi SRD della classe e della sua sottoclasse; le razze hanno
-una tabella comune.
+una tabella comune, con la colonna Razza in più.
 
 | Colonna    | Significato                                                                                                                                                                                                                                                                                                                                             |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Privilegio | chiave SRD (`srd_features`); per le razze il nome del tratto                                                                                                                                                                                                                                                                                            |
-| Liv.       | livello di classe da cui il personaggio lo ha                                                                                                                                                                                                                                                                                                           |
+| Liv.       | livello di classe da cui il personaggio lo ha (per le razze, livello del personaggio)                                                                                                                                                                                                                                                                   |
 | Tipo       | PASSIVO: cambia i calcoli senza azioni (es. Movimento veloce) · RISORSA: definisce una risorsa usata da altri privilegi · USO: applica subito il suo effetto (es. Recuperare energie) · EFFETTO: si attiva, dura più turni e cambia i calcoli finché è attivo, salvato in `activeEffects` (es. Ira) · DESCRITTIVO: solo mostrato con la descrizione SRD |
 | Costo      | `ActionCost`: ACTION, BONUS_ACTION, REACTION, FREE, PASSIVE                                                                                                                                                                                                                                                                                             |
 | Risorsa    | chiave (`CatalogKey`) e massimo per livello; — se senza limite                                                                                                                                                                                                                                                                                          |
@@ -794,7 +794,7 @@ Regole comuni:
 - Suppliche:
   - Agonizing Blast: mod. CAR ai danni di Eldritch Blast. Thirsting Blade: 2 attacchi per azione
     Attacco. Book of Ancient Secrets: rituali (vedi "Incantesimi del personaggio").
-  - Suppliche che concedono un incantesimo, lanciato con il metodo `INVOCATION` e la supplica nel
+  - Suppliche che concedono un incantesimo, lanciato con il metodo `FEATURE` e la supplica nel
     campo `feature` (l'incantesimo non deve essere tra quelli del personaggio): a volontà, senza
     consumare nulla, Armor of Shadows, Ascendant Step, Beast Speech, Chains of Carceri, Eldritch
     Sight, Fiendish Vigor, Mask of Many Faces, Master of Myriad Forms, Misty Visions, Otherworldly
@@ -803,6 +803,56 @@ Regole comuni:
     Chaos, Mire the Mind, Sculptor of Flesh, Sign of Ill Omen e Thief of Five Fates.
   - Le altre sono DESCRITTIVE; le competenze di Beguiling Influence le aggiunge l'utente.
 
+
+#### Razze
+
+| Tratto                                                  | Razza                                           | Liv.    | Tipo        | Costo              | Risorsa                                                                | Recupero   |
+| ------------------------------------------------------- | ----------------------------------------------- | ------- | ----------- | ------------------ | ---------------------------------------------------------------------- | ---------- |
+| darkvision                                              | nano, elfo, gnomo, mezzelfo, mezzorco, tiefling | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| dwarven-resilience                                      | nano                                            | 1       | PASSIVO     | PASSIVE            | —                                                                      | —          |
+| dwarven-combat-training, tool-proficiency, stonecunning | nano                                            | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| dwarven-toughness                                       | nano delle colline                              | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| keen-senses, fey-ancestry, trance                       | elfo                                            | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| elf-weapon-training, extra-language                     | alto elfo                                       | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| high-elf-cantrip                                        | alto elfo                                       | 1       | USO         | come l'incantesimo | —                                                                      | —          |
+| lucky, brave, halfling-nimbleness                       | halfling                                        | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| naturally-stealthy                                      | halfling piedelesto                             | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| draconic-ancestry                                       | dragonborn                                      | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| breath-weapon                                           | dragonborn                                      | 1       | USO         | ACTION             | BREATH_WEAPON: 1                                                       | SHORT_REST |
+| damage-resistance                                       | dragonborn                                      | 1       | PASSIVO     | PASSIVE            | —                                                                      | —          |
+| gnome-cunning                                           | gnomo                                           | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| artificers-lore, tinker                                 | gnomo delle rocce                               | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| fey-ancestry, skill-versatility                         | mezzelfo                                        | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| menacing                                                | mezzorco                                        | 1       | DESCRITTIVO | PASSIVE            | —                                                                      | —          |
+| relentless-endurance                                    | mezzorco                                        | 1       | USO         | nei danni          | `relentlessEnduranceUsed`                                              | LONG_REST  |
+| savage-attacks                                          | mezzorco                                        | 1       | PASSIVO     | PASSIVE            | —                                                                      | —          |
+| hellish-resistance                                      | tiefling                                        | 1       | PASSIVO     | PASSIVE            | —                                                                      | —          |
+| infernal-legacy                                         | tiefling                                        | 1, 3, 5 | USO         | come l'incantesimo | INFERNAL_LEGACY_HELLISH_REBUKE: 1 (3), INFERNAL_LEGACY_DARKNESS: 1 (5) | LONG_REST  |
+
+L'umano non ha tratti da automatizzare.
+
+- Resilienza nanica, Resistenza ai danni e Resistenza infernale: le resistenze della scheda
+  (veleno, tipo della discendenza, fuoco). Il vantaggio ai TS contro il veleno è descrittivo.
+- Soffio: la scheda mostra CD (8 + mod. COS + bonus di competenza), tipo di danno, area e TS dalla
+  discendenza, e i danni: 2d6, 3d6 dal 6° livello, 4d6 dall'11°, 5d6 dal 16°. L'uso consuma la
+  risorsa; gli effetti sui bersagli sono fuori scope.
+- Tenacia implacabile: vedi "Danni e punti ferita"; resta il flag `relentlessEnduranceUsed`.
+- Attacchi selvaggi: un dado dell'arma in più nei critici degli attacchi in mischia, sommato a
+  Critico brutale.
+- Retaggio infernale: Thaumaturgy a volontà; Hellish Rebuke dal 3° livello, lanciato al 2°
+  livello; Darkness dal 5° livello. Caratteristica CAR; la concentrazione di Darkness segue le
+  regole normali.
+- Trucchetto dell'alto elfo: un trucchetto da mago scelto in `featureChoices`, fuori dai limiti di
+  classe; caratteristica INT.
+- Incantesimi dei privilegi: Retaggio infernale, trucchetto dell'alto elfo e suppliche si lanciano
+  con il metodo `FEATURE` e il privilegio nel campo `feature`. Il privilegio decide caratteristica,
+  livello di lancio e risorsa consumata; non serve una classe da incantatore (CD e bonus per
+  colpire usano il bonus di competenza e quella caratteristica). `422` se il personaggio non ha il
+  privilegio, se l'incantesimo non è tra quelli che concede o se l'uso è esaurito.
+- Robustezza nanica: i PF in più li include l'utente in `maxHp`, come Resilienza draconica.
+- Le competenze dei tratti (es. Sensi acuti, Minaccioso, Versatilità nelle abilità) le aggiunge
+  l'utente. Fortunato, Coraggioso, Astuzia gnomesca, Retaggio fatato e Agilità halfling li suggerisce
+  il frontend.
 
 ### Riposi
 
