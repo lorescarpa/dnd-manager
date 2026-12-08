@@ -17,4 +17,5 @@ python tools/srd-import/generate_srd_migration.py --source DIR   # legge i file 
   aggiornamento del dataset diventa una nuova migrazione.
 - Lo schema delle tabelle è in `V3__srd_schema.sql`, scritto a mano.
 - Correzioni ai dati, documentate nello script: armi senza dadi escluse, proprietà `monk` ignorata,
-  i 5d8 di Sleep non sono danni, il dado extra di Flame Strike va alla prima voce di danno.
+  i 5d8 di Sleep non sono danni, il dado extra di Flame Strike va alla prima voce di danno,
+  Guardian of Faith aggiunto agli incantesimi del dominio della Vita (mancante nel dataset).

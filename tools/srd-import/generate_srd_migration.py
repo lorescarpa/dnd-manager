@@ -43,6 +43,9 @@ IGNORED_WEAPON_PROPERTIES = {"monk"}  # marks monk weapons, not an SRD property 
 # Dice that the dataset lists as damage but are not: Sleep's 5d8 are the hit points of the
 # creatures it affects. The description stays; the cast effect has no damage.
 NOT_DAMAGE = {"sleep"}
+# Domain spells that the dataset leaves out: the SRD lists Guardian of Faith among the 7th-level
+# spells of the Life Domain, next to Death Ward.
+MISSING_SUBCLASS_SPELLS = {("LIFE", "guardian-of-faith", 7, None)}
 DICE_EXPRESSION = re.compile(r"^(?:(\d+)d(\d+)|(\d+))(?: \+ (\d+|MOD))?$")
 
 
@@ -252,6 +255,8 @@ def subclass_spells(data):
                     raise DataError(f"{subclass['index']}: prerequisite {prerequisite}")
             check(min_level is not None, f"{subclass['index']}: {entry}")
             rows.add((subclass_code(subclass), entry["spell"]["index"], min_level, required_feature))
+    check(not MISSING_SUBCLASS_SPELLS & rows, "a missing subclass spell is now in the dataset")
+    rows |= MISSING_SUBCLASS_SPELLS
     return sorted(rows, key=lambda r: (r[0], r[1], r[3] or ""))
 
 

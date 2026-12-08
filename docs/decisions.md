@@ -148,6 +148,10 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   viene ignorata. Servirà ad Arti marziali nella fase dei privilegi.
 - **Incantesimi con più tipi di danno** (Flame Strike, Ice Storm, Meteor Swarm): `SpellEffect.damage`
   è un elenco, una voce per tipo di danno.
+- **Incantesimi del dominio della Vita**: il dataset non contiene Guardian of Faith tra quelli di 7°
+  livello. Lo script lo aggiunge come correzione e si ferma se una versione futura del dataset lo
+  contiene già. La correzione è stata applicata rigenerando `V4__srd_data.sql`, che non era ancora
+  stata rilasciata: i database locali che l'avevano già applicata vanno ricreati.
 - **Libro degli incantesimi del mago**: nessun limite al numero di incantesimi salvati, perché il
   mago può copiare quelli trovati durante il gioco; si controlla solo il limite dei preparati.
 - **Arcano mistico e recupero di slot nel riposo breve** (Recupero arcano, Recupero naturale): sono

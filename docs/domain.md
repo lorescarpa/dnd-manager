@@ -202,7 +202,8 @@ Lo stesso bonus per i check non competenti vale per l'iniziativa, che è un chec
 - **Maestria**: solo ladro (2 abilità dal 1° livello, 4 dal 6°) e bardo (2 dal 3°, 4 dal 10°).
 - **Scelte dei privilegi**: ogni opzione deve appartenere al privilegio, il privilegio deve essere
   disponibile a quel livello e il numero di scelte non può superare quello ammesso (es. suppliche del
-  warlock per livello).
+  warlock per livello). I prerequisiti dell'opzione (livello, altra scelta, incantesimo conosciuto)
+  devono essere soddisfatti.
 - **Incantesimi del personaggio**: ogni incantesimo deve appartenere alla lista della classe o
   all'elenco ampliato della sottoclasse, e il suo livello non può superare quello degli slot che il
   personaggio può avere. I limiti di trucchetti, incantesimi conosciuti e incantesimi preparati
