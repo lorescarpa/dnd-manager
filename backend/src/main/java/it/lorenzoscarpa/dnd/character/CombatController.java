@@ -17,10 +17,8 @@ import it.lorenzoscarpa.dnd.api.model.TemporaryHpRequest;
 import it.lorenzoscarpa.dnd.api.model.UsesSpentRequest;
 import it.lorenzoscarpa.dnd.common.security.CurrentUser;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * HTTP only, as {@link CharacterController}: rules and permissions are in {@link CombatService}.
@@ -117,7 +115,7 @@ public class CombatController implements CombatApi {
 
 	@Override
 	public ResponseEntity<FeatureUseResult> useFeature(UUID id, FeatureUseRequest request) {
-		throw notImplementedYet();
+		return ResponseEntity.ok(combatService.useFeature(id, request, currentUser.id()));
 	}
 
 	@Override
@@ -132,9 +130,6 @@ public class CombatController implements CombatApi {
 	}
 
 	/** Use of the automated features (docs/api.yaml), implemented in a later step. */
-	private static ResponseStatusException notImplementedYet() {
-		return new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Not implemented yet");
-	}
 
 	/** Same constant names (checked by DomainEnumsTest). */
 	private static Condition toDomain(it.lorenzoscarpa.dnd.api.model.Condition condition) {

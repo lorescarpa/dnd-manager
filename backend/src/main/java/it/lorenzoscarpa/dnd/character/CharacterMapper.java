@@ -15,6 +15,7 @@ import it.lorenzoscarpa.dnd.api.model.DeathSaves;
 import it.lorenzoscarpa.dnd.api.model.Defenses;
 import it.lorenzoscarpa.dnd.api.model.DiceRoll;
 import it.lorenzoscarpa.dnd.api.model.ExtraDamage;
+import it.lorenzoscarpa.dnd.api.model.FeatureEffect;
 import it.lorenzoscarpa.dnd.api.model.FeatureState;
 import it.lorenzoscarpa.dnd.api.model.InventoryItem;
 import it.lorenzoscarpa.dnd.api.model.InventoryItemRequest;
@@ -558,6 +559,17 @@ final class CharacterMapper {
 										it.lorenzoscarpa.dnd.api.model.DamageType.class)))
 						.toList())
 				.healing(effect.healing() == null ? null : toDto(effect.healing()));
+	}
+
+	static FeatureEffect toDto(FeatureUseRules.Effect effect) {
+		return new FeatureEffect()
+				.damage(effect.damage() == null ? null : new SpellDamage()
+						.roll(toDto(effect.damage().roll()))
+						.damageType(convertNullable(effect.damage().damageType(),
+								it.lorenzoscarpa.dnd.api.model.DamageType.class)))
+				.saveAbility(convertNullable(effect.saveAbility(), it.lorenzoscarpa.dnd.api.model.AbilityKey.class))
+				.saveDc(effect.saveDc())
+				.hpHealed(effect.hpHealed());
 	}
 
 	/** The die is null for a fixed value (count 0). */

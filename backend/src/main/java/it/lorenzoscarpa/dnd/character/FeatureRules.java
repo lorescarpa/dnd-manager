@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
@@ -117,6 +118,18 @@ final class FeatureRules {
 			ids.add(feature.definition().id());
 		}
 		return Set.copyOf(ids);
+	}
+
+	/**
+	 * The definition of a feature among those of the sheet, by its key: of the variants by level
+	 * only the latest one, as the sheet shows it.
+	 */
+	static Optional<FeatureDefinition> owned(Owner owner, List<CatalogClassFeature> classFeatures,
+			List<CatalogTrait> traits, String key) {
+		return owned(owner, classFeatures, traits).stream()
+				.map(Owned::definition)
+				.filter(definition -> definition.key().equals(key))
+				.findFirst();
 	}
 
 	/** A feature the character has, with its catalog name. */

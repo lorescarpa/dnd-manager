@@ -3,6 +3,8 @@ package it.lorenzoscarpa.dnd.character;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
 import it.lorenzoscarpa.dnd.api.model.DamageRequest;
 import it.lorenzoscarpa.dnd.api.model.DamageResult;
+import it.lorenzoscarpa.dnd.api.model.FeatureUseRequest;
+import it.lorenzoscarpa.dnd.api.model.FeatureUseResult;
 import it.lorenzoscarpa.dnd.api.model.LongRestRequest;
 import it.lorenzoscarpa.dnd.api.model.ShortRestRequest;
 import it.lorenzoscarpa.dnd.api.model.SpellCastRequest;
@@ -21,9 +23,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Combat actions on hit points and state, rests and uses of custom features (docs/domain.md,
@@ -257,6 +261,49 @@ public class CombatService {
 			character.setResourceUsed(resourceKey, usesSpent);
 			return character;
 		});
+	}
+
+	/**
+	 * Uses an automated feature (docs/domain.md, "Privilegi automatizzati"): 404 if the character
+	 * does not have it, 400 for the fields, 422 for the rules (FeatureUseRules).
+	 */
+	@Transactional
+	public FeatureUseResult useFeature(UUID characterId, FeatureUseRequest request, UUID userId) {
+		CharacterEntity character = lockOwned(characterId, userId);
+		CharacterFeatureData featureData = featureDataLoader.load(character);
+		FeatureDefinition definition = FeatureRules.owned(featureData.owner(), featureData.classFeatures(),
+						featureData.traits(), request.getFeature())
+				.orElseThrow(() -> new FeatureNotFoundException(request.getFeature()));
+		FeatureUseRules.Request useRequest = new FeatureUseRules.Request(request.getFeature(), request.getRoll(),
+				request.getSlotLevel(), request.getAmount(), request.getSelf(), request.getUndeadOrFiend(),
+				request.getFrenzy());
+		List<InvalidField> errors = new ArrayList<>(
+				FeatureUseRules.checkRequest(definition, featureData.owner().subclass(), useRequest));
+		if (!errors.isEmpty()) {
+			errors.sort(Comparator.comparing(InvalidField::field));
+			throw new InvalidCharacterException(errors);
+		}
+		if (!FeatureUseRules.supported(definition)) {
+			// until the features of the casters and of the races are implemented (steps 5b and 5c)
+			throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
+					request.getFeature() + " cannot be used yet");
+		}
+
+		CharacterSpellData spellData = spellDataLoader.load(character);
+		FeatureUseRules.Outcome outcome = FeatureUseRules.use(definition, new FeatureUseRules.User(
+				featureData.owner(), character.vitalState(), character.getConditions(), effectiveMaxHp(character),
+				featureData.resources(), character.getResourceUses(), character.getActiveEffects(),
+				SpellSlotRules.maxSlots(character.getCharacterClass(), spellData.table(), character.getExtraSpellSlots()),
+				character.getSpellSlotsUsed()), useRequest);
+		outcome.resourceUses().forEach(character::setResourceUsed);
+		character.setSpellSlotsUsed(outcome.slotsUsed());
+		outcome.startedEffects().forEach(character::startEffect);
+		outcome.removedConditions().forEach(character::removeCondition);
+		character.applyVitalState(outcome.state());
+		if (outcome.endsConcentration()) {
+			character.endConcentration();
+		}
+		return new FeatureUseResult(save(character), CharacterMapper.toDto(outcome.effect()));
 	}
 
 	/** Idempotent: an effect not active changes nothing. */

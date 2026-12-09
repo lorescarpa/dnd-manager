@@ -19,6 +19,9 @@ import it.lorenzoscarpa.dnd.api.model.CastMethod;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
 import it.lorenzoscarpa.dnd.api.model.DamageResult;
 import it.lorenzoscarpa.dnd.api.model.DiceRoll;
+import it.lorenzoscarpa.dnd.api.model.FeatureEffect;
+import it.lorenzoscarpa.dnd.api.model.FeatureUseRequest;
+import it.lorenzoscarpa.dnd.api.model.FeatureUseResult;
 import it.lorenzoscarpa.dnd.api.model.SpellCastResult;
 import it.lorenzoscarpa.dnd.api.model.SpellDamage;
 import it.lorenzoscarpa.dnd.api.model.SpellEffect;
@@ -316,11 +319,45 @@ class CombatControllerTest {
 	}
 
 	@Test
-	void useFeatureIsNotImplementedYet() throws Exception {
-		expectProblem(perform(json(post("/characters/{id}/feature-uses", CHARACTER),
-				"{ \"feature\": \"second-wind\", \"roll\": 7 }")), 501);
+	void useFeatureReturnsTheSheetAndTheEffect() throws Exception {
+		given(combatService.useFeature(CHARACTER, new FeatureUseRequest("second-wind").roll(7), USER))
+				.willReturn(new FeatureUseResult(SHEET, new FeatureEffect(null, null, null, 12)));
 
-		verifyNoInteractions(combatService);
+		perform(json(post("/characters/{id}/feature-uses", CHARACTER), "{ \"feature\": \"second-wind\", \"roll\": 7 }"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.character.id").value(CHARACTER.toString()))
+				.andExpect(jsonPath("$.effect.hpHealed").value(12))
+				.andExpect(jsonPath("$.effect.damage").value(nullValue()));
+	}
+
+	@Test
+	void featureTheCharacterDoesNotHaveReturns404() throws Exception {
+		given(combatService.useFeature(CHARACTER, new FeatureUseRequest("rage"), USER))
+				.willThrow(new FeatureNotFoundException("rage"));
+
+		expectProblem(perform(json(post("/characters/{id}/feature-uses", CHARACTER), "{ \"feature\": \"rage\" }")), 404)
+				.andExpect(jsonPath("$.detail").value("The character has no feature rage"));
+	}
+
+	@Test
+	void featureFieldsOfTheWrongFeatureReturn400() throws Exception {
+		given(combatService.useFeature(CHARACTER, new FeatureUseRequest("rage").roll(3), USER))
+				.willThrow(new InvalidCharacterException(List.of(
+						new InvalidField("roll", "is not used by rage: must be absent"))));
+
+		expectProblem(perform(json(post("/characters/{id}/feature-uses", CHARACTER),
+				"{ \"feature\": \"rage\", \"roll\": 3 }")), 400)
+				.andExpect(jsonPath("$.errors[0].field").value("roll"))
+				.andExpect(jsonPath("$.errors[0].message").value("is not used by rage: must be absent"));
+	}
+
+	@Test
+	void featureRuleViolationReturns422() throws Exception {
+		given(combatService.useFeature(CHARACTER, new FeatureUseRequest("rage"), USER))
+				.willThrow(new RuleViolationException("RAGE is already active"));
+
+		expectProblem(perform(json(post("/characters/{id}/feature-uses", CHARACTER), "{ \"feature\": \"rage\" }")), 422)
+				.andExpect(jsonPath("$.detail").value("RAGE is already active"));
 	}
 
 	@Test
