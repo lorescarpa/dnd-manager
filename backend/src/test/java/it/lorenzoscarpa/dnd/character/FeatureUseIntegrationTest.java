@@ -1,5 +1,6 @@
 package it.lorenzoscarpa.dnd.character;
 
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -137,6 +138,41 @@ class FeatureUseIntegrationTest {
 				.andExpect(status().isUnprocessableContent())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
 				.andExpect(jsonPath("$.detail").value("No SECOND_WIND left: 1 of 1 used"));
+	}
+
+	/**
+	 * The dragon ancestor keys of the SRD dataset have three dashes: the request accepts them, and
+	 * Elemental Affinity (6th level) uses the ancestor's damage type.
+	 */
+	@Test
+	void aDraconicSorcererChoosesTheAncestorAndUsesElementalAffinity() throws Exception {
+		String response = perform(json(post("/characters"), """
+				{
+				  "name": "Kael", "race": "HUMAN", "characterClass": "SORCERER", "subclass": "DRACONIC",
+				  "level": 6, "alignment": "NEUTRAL",
+				  "abilityScores": { "STR": 8, "DEX": 14, "CON": 14, "INT": 10, "WIS": 12, "CHA": 16 },
+				  "armorClass": 15, "maxHp": 44,
+				  "featureChoices": [{ "feature": "dragon-ancestor", "option": "dragon-ancestor-red---fire-damage" }],
+				  "spells": [{ "spell": "fireball" }]
+				}
+				"""), owner)
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.featureChoices[0].option").value("dragon-ancestor-red---fire-damage"))
+				.andReturn().getResponse().getContentAsString();
+		String sorcerer = JsonPath.read(response, "$.id");
+
+		// CHA 16 (+3) on the fire damage of the spell
+		perform(json(post("/characters/{id}/spell-casts", sorcerer),
+				"{ \"spell\": \"fireball\", \"method\": \"SLOT\", \"slotLevel\": 3 }"), owner)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.effect.damage[0].roll.bonus").value(3))
+				.andExpect(jsonPath("$.effect.damage[0].damageType").value("FIRE"));
+
+		perform(json(post("/characters/{id}/feature-uses", sorcerer), "{ \"feature\": \"elemental-affinity\" }"), owner)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.character.activeEffects[0]").value("ELEMENTAL_AFFINITY"))
+				.andExpect(jsonPath("$.character.defenses.resistances", hasItem("FIRE")))
+				.andExpect(jsonPath("$.character.resources[?(@.key == 'SORCERY_POINTS')].used").value(1));
 	}
 
 	// ---------- helpers ----------

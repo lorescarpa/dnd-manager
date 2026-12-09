@@ -705,7 +705,7 @@ Content-Type: application/json
 
 { "amount": 10, "damageType": "COLD" }
 
-### Stregone draconico di 6° livello
+### Stregone draconico (antenato rosso) di 6° livello
 # @name createSorcerer
 POST {{baseUrl}}/characters
 Authorization: Bearer {{playerToken}}
@@ -722,6 +722,7 @@ Content-Type: application/json
   "armorClass": 15,
   "maxHp": 44,
   "featureChoices": [
+    { "feature": "dragon-ancestor", "option": "dragon-ancestor-red---fire-damage" },
     { "feature": "metamagic-1", "option": "metamagic-twinned-spell" },
     { "feature": "metamagic-1", "option": "metamagic-quickened-spell" }
   ],
@@ -752,6 +753,20 @@ Authorization: Bearer {{playerToken}}
 Content-Type: application/json
 
 { "spell": "fire-bolt", "method": "CANTRIP", "metamagic": ["metamagic-twinned-spell"] }
+
+### Palla di fuoco con Affinità elementale: 8d6 + mod. CAR (fuoco, l'antenato rosso)
+POST {{baseUrl}}/characters/{{sorcererId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "fireball", "method": "SLOT", "slotLevel": 3 }
+
+### Affinità elementale: 1 punto stregoneria per la resistenza al fuoco (in defenses.resistances)
+POST {{baseUrl}}/characters/{{sorcererId}}/feature-uses
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "feature": "elemental-affinity" }
 
 ### Metamagia non scelta in featureChoices → 422
 POST {{baseUrl}}/characters/{{sorcererId}}/spell-casts
