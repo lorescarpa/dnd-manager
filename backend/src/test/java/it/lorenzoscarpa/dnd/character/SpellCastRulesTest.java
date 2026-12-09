@@ -345,7 +345,7 @@ class SpellCastRulesTest {
 
 	private static CatalogSpellDetails details(String key, int level, boolean ritual, boolean concentration,
 			AttackKind attackKind, AbilityKey saveAbility, CatalogSpellDice... dice) {
-		return new CatalogSpellDetails(new CatalogSpell(key, key, level, Set.of()), ritual, concentration,
+		return new CatalogSpellDetails(new CatalogSpell(key, key, level, Set.of()), null, ritual, concentration,
 				attackKind, saveAbility, List.of(dice));
 	}
 

@@ -164,7 +164,7 @@ class SpellCastServiceTest {
 
 		SpellCastResult result = combatService.castSpell(id, slot("cure-wounds", 2), owner);
 
-		assertThat(result.getEffect().getHealing()).isEqualTo(dice(2, "D8", 3)); // + WIS modifier
+		assertThat(result.getEffect().getHealing()).isEqualTo(dice(2, "D8", 7)); // + WIS modifier, + 2 + the cast level (Disciple of Life)
 		assertThat(result.getCharacter().getSpellSlots()).contains(new SpellSlotLevel(2, 2, 1));
 	}
 

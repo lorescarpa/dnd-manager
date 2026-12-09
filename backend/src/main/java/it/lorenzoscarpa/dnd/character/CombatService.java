@@ -182,6 +182,9 @@ public class CombatService {
 		}
 		CatalogSpellDetails spell = found.get();
 
+		// Rage and Wild Shape end at 0 HP: no need to check the vital state first
+		CharacterFeatureData featureData = featureDataLoader.load(character);
+		SpellFeatureRules.checkCanCast(featureData.featureIds(), character.getActiveEffects());
 		SpellCastRules.Cast cast = SpellCastRules.cast(caster(character), spell, method, request.getSlotLevel());
 		character.setSpellSlotsUsed(cast.slotsUsed());
 		character.setPactSlotsUsed(cast.pactSlotsUsed());
@@ -195,9 +198,12 @@ public class CombatService {
 		int modifier = character.getCharacterClass().spellcastingAbility(level)
 				.map(ability -> CharacterRules.abilityModifier(character.getAbilityScores().score(ability)))
 				.orElse(0);
-		SpellCastRules.Effect effect = SpellCastRules.effect(spell, cast.castLevel(), level, modifier,
-				CharacterRules.spellAttackBonus(proficiencyBonus, modifier),
-				CharacterRules.spellSaveDc(proficiencyBonus, modifier));
+		SpellCastRules.Effect effect = SpellFeatureRules.apply(
+				SpellCastRules.effect(spell, cast.castLevel(), level, modifier,
+						CharacterRules.spellAttackBonus(proficiencyBonus, modifier),
+						CharacterRules.spellSaveDc(proficiencyBonus, modifier)),
+				spell, new SpellFeatureRules.Caster(featureData.featureIds(), featureData.owner().modifier(),
+						PassiveEffects.dragonAncestorDamageType(character.getFeatureChoices())));
 		return new SpellCastResult(sheet, CharacterMapper.toDto(effect), null); // no Overchannel yet
 	}
 

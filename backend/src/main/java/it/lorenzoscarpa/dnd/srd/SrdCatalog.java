@@ -106,7 +106,7 @@ public class SrdCatalog {
 	@Transactional(readOnly = true)
 	public Optional<CatalogSpellDetails> spellDetails(String key) {
 		return spellRepository.findById(key).map(spell -> new CatalogSpellDetails(toCatalogSpell(spell),
-				spell.isRitual(), spell.isConcentration(), spell.getAttackKind(), spell.getSaveAbility(),
+				spell.getSchool(), spell.isRitual(), spell.isConcentration(), spell.getAttackKind(), spell.getSaveAbility(),
 				spell.getDice().stream()
 						.map(dice -> new CatalogSpellDice(dice.getEffect(), dice.getPosition(), dice.getDamageType(),
 								dice.getScaling(), dice.getLevel(), dice.getDiceCount(), dice.getDie(),
