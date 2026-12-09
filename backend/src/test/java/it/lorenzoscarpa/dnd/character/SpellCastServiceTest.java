@@ -87,7 +87,7 @@ class SpellCastServiceTest {
 		assertThat(sheet.getPactMagic()).isEqualTo(new PactMagic(3, 2, 0));
 	}
 
-	/** Flexible Casting comes with the automated features; the column is already read. */
+	/** The slots created with Flexible Casting (saved in their own column) add to those of the table. */
 	@Test
 	void extraSlotsAddToTheTableSlots() {
 		UUID id = characterService.create(wizard(5), owner).getId();

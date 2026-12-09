@@ -5,14 +5,15 @@ e condividerle all'interno di campagne gestite da un Master (DM).
 
 ## Stato del progetto
 
-| Parte                                                           | Stato                |
-| --------------------------------------------------------------- | -------------------- |
-| Modello di dominio e contratto API                              | completati (`docs/`) |
-| Backend: autenticazione (registrazione, login JWT, profilo)     | completato           |
-| Backend: personaggi (schede, valori calcolati, permessi)        | completato           |
-| Backend: campagne (inviti, partecipanti, permessi)              | completato           |
-| Assistente al combattimento (turno, danni, incantesimi, riposi) | in progettazione     |
-| Frontend Angular                                                | non ancora iniziato  |
+| Parte                                                                    | Stato                |
+| ------------------------------------------------------------------------ | -------------------- |
+| Modello di dominio e contratto API                                       | completati (`docs/`) |
+| Backend: autenticazione (registrazione, login JWT, profilo)              | completato           |
+| Backend: personaggi (schede, valori calcolati, permessi)                 | completato           |
+| Backend: campagne (inviti, partecipanti, permessi)                       | completato           |
+| Backend: Assistente al combattimento (turno, danni, incantesimi, riposi) | completato           |
+| Backend: privilegi automatizzati (SRD)                                   | completato           |
+| Frontend Angular                                                         | non ancora iniziato  |
 
 ## Stack
 

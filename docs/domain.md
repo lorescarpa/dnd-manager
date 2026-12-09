@@ -362,8 +362,8 @@ scelti, Attacco furtivo già usato nel turno, risultati dei tiri, registro del c
 - L'elenco completo, con livello, costo, risorsa, recupero ed effetto di ogni privilegio, è qui
   sotto, per classe e razza.
 - I privilegi senza effetti calcolabili vengono mostrati con la loro descrizione.
-- Le opzioni disponibili e le azioni per usare risorse ed effetti attivi (es. attivare l'Ira, Magia
-  flessibile) entrano in `api.yaml` insieme a questo elenco, nella fase dei privilegi.
+- Le azioni per usare risorse ed effetti attivi (es. attivare l'Ira, Magia flessibile) sono in
+  `api.yaml`: `feature-uses`, `active-effects` e `resources/{resource}/uses-spent`.
 
 #### Come leggere l'elenco
 

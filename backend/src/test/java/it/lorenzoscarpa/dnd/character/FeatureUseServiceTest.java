@@ -34,8 +34,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * {@code useFeature} through the service and PostgreSQL: what is saved, the version, the errors.
- * The rules of each feature are tested in FeatureUseRulesTest; permissions and HTTP come with the
- * permission tests.
+ * The rules of each feature are tested in FeatureUseRulesTest; permissions and HTTP in
+ * FeatureUseIntegrationTest.
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)

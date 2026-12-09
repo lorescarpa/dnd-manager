@@ -18,6 +18,9 @@
 @campaignId = {{createCampaign.response.body.$.id}}
 @inviteCode = {{createCampaign.response.body.$.inviteCode}}
 @clericId = {{createCleric.response.body.$.id}}
+@barbarianId = {{createBarbarian.response.body.$.id}}
+@warlockId = {{createWarlock.response.body.$.id}}
+@sorcererId = {{createSorcerer.response.body.$.id}}
 
 ######################################################################
 # Auth
@@ -332,7 +335,7 @@ Content-Type: application/json
 
 { "amount": 9, "damageType": "POISON" }
 
-### Usa Tenacia implacabile → 400 (arriva con i privilegi automatizzati)
+### Usa Tenacia implacabile senza averla (il nano non è un mezzorco) → 422
 POST {{baseUrl}}/characters/{{characterId}}/damage
 Authorization: Bearer {{playerToken}}
 Content-Type: application/json
@@ -451,7 +454,7 @@ Content-Type: application/json
 
 { "hitDiceRolls": [12] }
 
-### Riposo breve con recupero di slot → 400 (l'uso di Recupero arcano arriva con i privilegi automatizzati)
+### Riposo breve con recupero di slot senza Recupero arcano o naturale → 422
 POST {{baseUrl}}/characters/{{characterId}}/short-rest
 Authorization: Bearer {{playerToken}}
 Content-Type: application/json
@@ -480,7 +483,7 @@ Content-Type: application/json
 
 { "spell": "sacred-flame", "method": "CANTRIP" }
 
-### Incantesimo di dominio con uno slot di 2° livello: 2d8 + mod. SAG di cura, slot speso
+### Incantesimo di dominio con uno slot di 2° livello: 2d8 + mod. SAG + 2 + 2 di cura (Discepolo della vita), slot speso
 POST {{baseUrl}}/characters/{{clericId}}/spell-casts
 Authorization: Bearer {{playerToken}}
 Content-Type: application/json
@@ -533,7 +536,7 @@ Content-Type: application/json
 
 { "spell": "hellfire", "method": "SLOT" }
 
-### Arcano mistico → 400 (gli usi arrivano con i privilegi automatizzati)
+### Arcano mistico per un incantesimo di 1° livello → 422 (solo livelli 6–9)
 POST {{baseUrl}}/characters/{{clericId}}/spell-casts
 Authorization: Bearer {{playerToken}}
 Content-Type: application/json
@@ -550,6 +553,212 @@ Authorization: Bearer {{dmToken}}
 Content-Type: application/json
 
 { "amount": 1, "damageType": "FIRE" }
+
+######################################################################
+# Privilegi automatizzati (barbaro, warlock e stregone creati qui)
+######################################################################
+
+### Barbaro mezzorco Berserker di 11° livello
+# @name createBarbarian
+POST {{baseUrl}}/characters
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{
+  "name": "Grosh",
+  "race": "HALF_ORC",
+  "characterClass": "BARBARIAN",
+  "subclass": "BERSERKER",
+  "level": 11,
+  "alignment": "CHAOTIC_NEUTRAL",
+  "abilityScores": { "STR": 18, "DEX": 14, "CON": 16, "INT": 8, "WIS": 12, "CHA": 10 },
+  "armorClass": 15,
+  "maxHp": 110
+}
+
+### Ira con Frenesia: effetto attivo RAGE, un uso di RAGE speso
+POST {{baseUrl}}/characters/{{barbarianId}}/feature-uses
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "feature": "rage", "frenzy": true }
+
+### Campi del privilegio → 400: frenzy obbligatorio per il Berserker, roll non previsto
+POST {{baseUrl}}/characters/{{barbarianId}}/feature-uses
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "feature": "rage", "roll": 6 }
+
+### Danni contundenti durante l'Ira: resistenza, 20 diventano 10
+POST {{baseUrl}}/characters/{{barbarianId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 20, "damageType": "BLUDGEONING" }
+
+### A 0 PF con l'Ira: Ira implacabile (TS 14 contro CD 10) → resta a 1 PF
+POST {{baseUrl}}/characters/{{barbarianId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 150, "damageType": "FIRE", "relentlessRageSave": 14, "useRelentlessEndurance": true }
+
+### Di nuovo a 0 PF: la CD sale a 15, il TS fallisce e interviene Tenacia implacabile (1 PF)
+POST {{baseUrl}}/characters/{{barbarianId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 30, "damageType": "FIRE", "relentlessRageSave": 12, "useRelentlessEndurance": true }
+
+### Termina l'Ira: con la Frenesia, indebolimento + 1
+DELETE {{baseUrl}}/characters/{{barbarianId}}/active-effects/RAGE
+Authorization: Bearer {{playerToken}}
+
+### Correzione manuale degli usi dell'Ira (oltre il massimo → 422)
+PUT {{baseUrl}}/characters/{{barbarianId}}/resources/RAGE/uses-spent
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "usesSpent": 0 }
+
+### Seconda ventata: il barbaro non ha il privilegio → 404
+POST {{baseUrl}}/characters/{{barbarianId}}/feature-uses
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "feature": "second-wind", "roll": 6 }
+
+### Warlock tiefling dell'Immondo di 11° livello
+# @name createWarlock
+POST {{baseUrl}}/characters
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{
+  "name": "Nyx",
+  "race": "TIEFLING",
+  "characterClass": "WARLOCK",
+  "subclass": "FIEND",
+  "level": 11,
+  "alignment": "CHAOTIC_NEUTRAL",
+  "abilityScores": { "STR": 8, "DEX": 14, "CON": 14, "INT": 12, "WIS": 10, "CHA": 18 },
+  "armorClass": 13,
+  "maxHp": 75,
+  "featureChoices": [
+    { "feature": "eldritch-invocations", "option": "eldritch-invocation-agonizing-blast" },
+    { "feature": "pact-boon", "option": "pact-of-the-tome" }
+  ],
+  "spells": [
+    { "spell": "eldritch-blast" },
+    { "spell": "hold-person" },
+    { "spell": "circle-of-death" }
+  ]
+}
+
+### Deflagrazione occulta con Deflagrazione agonizzante: ogni raggio fa 1d10 + mod. CAR (tre raggi all'11°)
+POST {{baseUrl}}/characters/{{warlockId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "eldritch-blast", "method": "CANTRIP" }
+
+### Retaggio infernale: Rimprovero infernale al 2° livello, senza slot del patto
+POST {{baseUrl}}/characters/{{warlockId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "hellish-rebuke", "method": "FEATURE", "feature": "infernal-legacy" }
+
+### Di nuovo prima di un riposo lungo → 422
+POST {{baseUrl}}/characters/{{warlockId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "hellish-rebuke", "method": "FEATURE", "feature": "infernal-legacy" }
+
+### Arcano mistico di 6° livello: Cerchio di morte, usa MYSTIC_ARCANUM_6
+POST {{baseUrl}}/characters/{{warlockId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "circle-of-death", "method": "MYSTIC_ARCANUM" }
+
+### Arcano mistico con un incantesimo sotto il 6° livello → 422
+POST {{baseUrl}}/characters/{{warlockId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "hold-person", "method": "MYSTIC_ARCANUM" }
+
+### Riposo breve con Resilienza immonda al freddo (resta fino al prossimo riposo)
+POST {{baseUrl}}/characters/{{warlockId}}/short-rest
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "hitDiceRolls": [], "fiendishResilience": "COLD" }
+
+### Danni da freddo: dimezzati dalla Resilienza immonda
+POST {{baseUrl}}/characters/{{warlockId}}/damage
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "amount": 10, "damageType": "COLD" }
+
+### Stregone draconico di 6° livello
+# @name createSorcerer
+POST {{baseUrl}}/characters
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{
+  "name": "Kael",
+  "race": "HUMAN",
+  "characterClass": "SORCERER",
+  "subclass": "DRACONIC",
+  "level": 6,
+  "alignment": "NEUTRAL_GOOD",
+  "abilityScores": { "STR": 8, "DEX": 14, "CON": 14, "INT": 10, "WIS": 12, "CHA": 16 },
+  "armorClass": 15,
+  "maxHp": 44,
+  "featureChoices": [
+    { "feature": "metamagic-1", "option": "metamagic-twinned-spell" },
+    { "feature": "metamagic-1", "option": "metamagic-quickened-spell" }
+  ],
+  "spells": [
+    { "spell": "fire-bolt" },
+    { "spell": "burning-hands" },
+    { "spell": "fireball" }
+  ]
+}
+
+### Magia flessibile: uno slot di 1° livello per 2 punti stregoneria (in extraSlots)
+POST {{baseUrl}}/characters/{{sorcererId}}/feature-uses
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "feature": "flexible-casting-creating-spell-slots", "slotLevel": 1 }
+
+### Magia flessibile: uno slot di 2° livello diventa 2 punti stregoneria
+POST {{baseUrl}}/characters/{{sorcererId}}/feature-uses
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "feature": "flexible-casting-converting-spell-slot", "slotLevel": 2 }
+
+### Trucchetto gemellato: costa 1 punto stregoneria
+POST {{baseUrl}}/characters/{{sorcererId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "fire-bolt", "method": "CANTRIP", "metamagic": ["metamagic-twinned-spell"] }
+
+### Metamagia non scelta in featureChoices → 422
+POST {{baseUrl}}/characters/{{sorcererId}}/spell-casts
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{ "spell": "burning-hands", "method": "SLOT", "slotLevel": 1, "metamagic": ["metamagic-heightened-spell"] }
 
 ######################################################################
 # Dati SRD (qualsiasi utente autenticato)

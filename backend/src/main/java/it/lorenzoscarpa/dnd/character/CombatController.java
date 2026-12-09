@@ -129,8 +129,6 @@ public class CombatController implements CombatApi {
 				combatService.setResourceUsesSpent(id, resource, request.getUsesSpent(), currentUser.id()));
 	}
 
-	/** Use of the automated features (docs/api.yaml), implemented in a later step. */
-
 	/** Same constant names (checked by DomainEnumsTest). */
 	private static Condition toDomain(it.lorenzoscarpa.dnd.api.model.Condition condition) {
 		return Condition.valueOf(condition.name());
