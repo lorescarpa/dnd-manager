@@ -30,9 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * {@code useFeature} through the service and PostgreSQL: what is saved, the version, the errors.
@@ -249,17 +247,23 @@ class FeatureUseServiceTest {
 		assertThat(sheet.getPactMagic().getUsed()).isZero();
 	}
 
-	// ---------- not yet ----------
+	// ---------- races ----------
 
 	@Test
-	void theFeaturesOfTheRacesComeLater() {
+	void breathWeaponReturnsTheDamageOfTheAncestry() {
 		UUID id = create(new CharacterCreateRequest("Rhok", Race.DRAGONBORN, CharacterClass.FIGHTER, Alignment.NEUTRAL,
 				new AbilityScores(16, 10, 14, 8, 10, 12), 16, 12)
 				.draconicAncestry(it.lorenzoscarpa.dnd.api.model.DraconicAncestry.RED));
 
-		assertThatExceptionOfType(ResponseStatusException.class)
-				.isThrownBy(() -> combatService.useFeature(id, new FeatureUseRequest("breath-weapon"), owner))
-				.satisfies(exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_IMPLEMENTED));
+		FeatureUseResult result = combatService.useFeature(id, new FeatureUseRequest("breath-weapon"), owner);
+
+		// 1st level, red ancestry: 2d6 fire, DEX save (the DC is tested in FeatureUseRulesTest)
+		assertThat(result.getEffect().getDamage()).isEqualTo(new SpellDamage()
+				.roll(new DiceRoll().count(2).die(Die.D6).bonus(0))
+				.damageType(DamageType.FIRE));
+		assertThat(result.getEffect().getSaveAbility()).isEqualTo(it.lorenzoscarpa.dnd.api.model.AbilityKey.DEX);
+		assertThat(result.getCharacter().getResources()).contains(new Resource("BREATH_WEAPON", "Breath Weapon", 1, 1,
+				it.lorenzoscarpa.dnd.api.model.Recharge.SHORT_REST));
 	}
 
 	// ---------- helpers ----------

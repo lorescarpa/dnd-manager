@@ -1,6 +1,7 @@
 package it.lorenzoscarpa.dnd.character;
 
 import it.lorenzoscarpa.dnd.common.error.InvalidField;
+import it.lorenzoscarpa.dnd.srd.CatalogBreathWeapon;
 import it.lorenzoscarpa.dnd.srd.ClassLevelValue;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -75,18 +76,6 @@ final class FeatureUseRules {
 			"frenzy", "is chosen when Rage starts (frenzy)",
 			"high-elf-cantrip", "casts its spell with castSpell and the method FEATURE",
 			"infernal-legacy", "casts its spells with castSpell and the method FEATURE");
-
-	/** Features of this step; the others answer 501 until they are implemented. */
-	private static final Set<String> SUPPORTED = Set.of("rage", "second-wind", "action-surge", "indomitable",
-			"flurry-of-blows", "patient-defense", "step-of-the-wind", "deflect-missiles", "stunning-strike",
-			"wholeness-of-body", "stillness-of-mind", "diamond-soul", "quivering-palm", "empty-body", "stroke-of-luck",
-			"divine-sense", "lay-on-hands", "divine-smite", "channel-divinity-sacred-weapon",
-			"channel-divinity-turn-the-unholy", "cleansing-touch", "holy-nimbus", "primeval-awareness",
-			// casters
-			"bardic-inspiration", "cutting-words", "peerless-skill", "channel-divinity-turn-undead",
-			"channel-divinity-preserve-life", "wild-shape", "flexible-casting-creating-spell-slots",
-			"flexible-casting-converting-spell-slot", "elemental-affinity", "draconic-presence", "dark-ones-own-luck",
-			"hurl-through-hell", "eldritch-master");
 
 	private static final Set<ActionCost> NEEDS_CONSCIOUS = EnumSet.of(ActionCost.ACTION, ActionCost.BONUS_ACTION,
 			ActionCost.REACTION);
@@ -165,12 +154,6 @@ final class FeatureUseRules {
 			errors.add(new InvalidField("slotLevel", "must be between 1 and " + MAX_CREATED_SLOT_LEVEL));
 		}
 		return errors;
-	}
-
-	/** Implemented in this step; the service answers 501 for the others. */
-	static boolean supported(FeatureDefinition definition) {
-		return SUPPORTED.contains(definition.id()) || usedElsewhere(definition) != null
-				|| (definition.kind() != FeatureKind.USE && definition.kind() != FeatureKind.EFFECT);
 	}
 
 	// ---------- use ----------
@@ -258,6 +241,16 @@ final class FeatureUseRules {
 				change.start(PassiveEffects.ELEMENTAL_AFFINITY);
 			}
 			case "eldritch-master" -> change.pactSlotsRecovered = true;
+			case "breath-weapon" -> {
+				// a dragonborn always has an ancestry (CharacterRules)
+				CatalogBreathWeapon breath = user.owner().breathWeapon();
+				if (breath == null) {
+					throw new IllegalStateException("A dragonborn without draconic ancestry");
+				}
+				change.damage = new SpellCastRules.Damage(new SpellCastRules.Dice(breath.diceCount(), breath.die(), 0),
+						breath.damageType());
+				change.save(breath.saveAbility(), saveDc(id, user));
+			}
 			default -> {
 				// only the resource or the slot: the effects on the turn are up to the frontend
 			}

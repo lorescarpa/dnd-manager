@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import it.lorenzoscarpa.dnd.common.error.InvalidField;
+import it.lorenzoscarpa.dnd.srd.AreaShape;
+import it.lorenzoscarpa.dnd.srd.CatalogBreathWeapon;
 import it.lorenzoscarpa.dnd.srd.CatalogLevelValues;
 import it.lorenzoscarpa.dnd.srd.ClassLevelValue;
 import java.util.ArrayList;
@@ -77,14 +79,6 @@ class FeatureUseRulesTest {
 		assertThat(check("flexible-casting-creating-spell-slots", null,
 				request("flexible-casting-creating-spell-slots").withSlotLevel(6)))
 				.containsExactly(new InvalidField("slotLevel", "must be between 1 and 5"));
-	}
-
-	@Test
-	void supportedFeatures() {
-		assertThat(FeatureUseRules.supported(definition("rage"))).isTrue();
-		assertThat(FeatureUseRules.supported(definition("relentless-rage"))).isTrue(); // 422
-		assertThat(FeatureUseRules.supported(definition("fast-movement"))).isTrue(); // 422
-		assertThat(FeatureUseRules.supported(definition("breath-weapon"))).isFalse(); // step 5c
 	}
 
 	// ---------- common rules ----------
@@ -489,6 +483,41 @@ class FeatureUseRulesTest {
 		assertThat(hurled.pactSlotsRecovered()).isFalse();
 	}
 
+	// ---------- races ----------
+
+	@Test
+	void breathWeaponUsesTheAncestryAndConstitution() {
+		// 6th level red dragonborn: 3d6 fire, DEX save; CON + 2, proficiency + 3
+		CatalogBreathWeapon red = new CatalogBreathWeapon(DamageType.FIRE, AreaShape.CONE, 15, AbilityKey.DEX, 3,
+				Die.D6);
+
+		FeatureUseRules.Outcome outcome = use("breath-weapon",
+				dragonborn().level(6).modifier(AbilityKey.CON, 2).breathWeapon(red).build(), request("breath-weapon"));
+
+		assertThat(outcome.resourceUses()).isEqualTo(Map.of("BREATH_WEAPON", 1));
+		assertThat(outcome.effect()).isEqualTo(new FeatureUseRules.Effect(new SpellCastRules.Damage(
+				new SpellCastRules.Dice(3, Die.D6, 0), DamageType.FIRE), AbilityKey.DEX, 13, null));
+	}
+
+	@Test
+	void breathWeaponOnceUntilARest() {
+		assertRuleViolation("breath-weapon", dragonborn().uses("BREATH_WEAPON", 1).build(), request("breath-weapon"),
+				"No BREATH_WEAPON left: 1 of 1 used");
+	}
+
+	@Test
+	void anUnconsciousDragonbornCannotBreathe() {
+		assertRuleViolation("breath-weapon", dragonborn().hp(0).build(), request("breath-weapon"),
+				"An unconscious character cannot use breath-weapon");
+	}
+
+	/** 1st level fighter with the breath weapon of a white dragon (2d6 cold, CON save). */
+	private static User dragonborn() {
+		return new User().characterClass(CharacterClass.FIGHTER)
+				.resources(new ResourceDefinition("BREATH_WEAPON", "Breath Weapon", 1, Recharge.SHORT_REST))
+				.breathWeapon(new CatalogBreathWeapon(DamageType.COLD, AreaShape.CONE, 15, AbilityKey.CON, 2, Die.D6));
+	}
+
 	/** 10th level sorcerer: 10 sorcery points; a 3rd level slot costs 5. */
 	private static User sorcerer() {
 		ResourceDefinition points = new ResourceDefinition("SORCERY_POINTS", "Sorcery Points", 10, Recharge.LONG_REST);
@@ -571,6 +600,7 @@ class FeatureUseRulesTest {
 		private final Map<ClassLevelValue, OptionalInt> values = new EnumMap<>(ClassLevelValue.class);
 		private final List<Integer> maxSlots = new ArrayList<>(Collections.nCopies(9, 0));
 		private final List<Integer> slotsUsed = new ArrayList<>(Collections.nCopies(9, 0));
+		private CatalogBreathWeapon breathWeapon;
 
 		User() {
 			Arrays.stream(AbilityKey.values()).forEach(ability -> modifiers.put(ability, 0));
@@ -656,9 +686,14 @@ class FeatureUseRulesTest {
 			return this;
 		}
 
+		User breathWeapon(CatalogBreathWeapon value) {
+			breathWeapon = value;
+			return this;
+		}
+
 		FeatureUseRules.User build() {
 			FeatureRules.Owner owner = new FeatureRules.Owner(characterClass, subclass, level, modifiers::get, choices,
-					new CatalogLevelValues(values, Map.of()), null);
+					new CatalogLevelValues(values, Map.of()), breathWeapon);
 			return new FeatureUseRules.User(owner, new VitalState(hp, 0, 0, 0, dead), conditions, maxHp, resources,
 					Map.copyOf(uses), effects, List.copyOf(maxSlots), List.copyOf(slotsUsed));
 		}

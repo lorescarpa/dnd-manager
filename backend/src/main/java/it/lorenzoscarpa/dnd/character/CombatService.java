@@ -23,11 +23,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Combat actions on hit points and state, rests and uses of custom features (docs/domain.md,
@@ -283,12 +281,6 @@ public class CombatService {
 			errors.sort(Comparator.comparing(InvalidField::field));
 			throw new InvalidCharacterException(errors);
 		}
-		if (!FeatureUseRules.supported(definition)) {
-			// until the features of the races are implemented (step 5c)
-			throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
-					request.getFeature() + " cannot be used yet");
-		}
-
 		CharacterSpellData spellData = spellDataLoader.load(character);
 		FeatureUseRules.Outcome outcome = FeatureUseRules.use(definition, new FeatureUseRules.User(
 				featureData.owner(), character.vitalState(), character.getConditions(), effectiveMaxHp(character),
