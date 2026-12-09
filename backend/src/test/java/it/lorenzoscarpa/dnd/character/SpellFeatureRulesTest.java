@@ -119,6 +119,101 @@ class SpellFeatureRulesTest {
 				.isEqualTo(new SpellCastRules.Dice(0, null, 19));
 	}
 
+	// ---------- metamagic ----------
+
+	private static final List<ResourceDefinition> POINTS = List.of(
+			new ResourceDefinition("SORCERY_POINTS", "Sorcery Points", 5, Recharge.LONG_REST));
+	private static final Set<String> CHOSEN = Set.of("metamagic-quickened-spell", "metamagic-twinned-spell",
+			"metamagic-empowered-spell");
+
+	@Test
+	void metamagicSpendsTheSorceryPoints() {
+		assertThat(SpellFeatureRules.metamagic(Set.of(), CHOSEN, 1, 1, POINTS, Map.of())).isEmpty();
+		assertThat(SpellFeatureRules.metamagic(Set.of("metamagic-quickened-spell"), CHOSEN, 1, 1, POINTS,
+				Map.of("SORCERY_POINTS", 1))).isEqualTo(Map.of("SORCERY_POINTS", 3));
+		// Empowered joins another option
+		assertThat(SpellFeatureRules.metamagic(Set.of("metamagic-quickened-spell", "metamagic-empowered-spell"),
+				CHOSEN, 1, 1, POINTS, Map.of())).isEqualTo(Map.of("SORCERY_POINTS", 3));
+	}
+
+	@Test
+	void twinnedCostsTheCastLevelAndOneForCantrips() {
+		assertThat(SpellFeatureRules.metamagic(Set.of("metamagic-twinned-spell"), CHOSEN, 2, 3, POINTS, Map.of()))
+				.isEqualTo(Map.of("SORCERY_POINTS", 3));
+		assertThat(SpellFeatureRules.metamagic(Set.of("metamagic-twinned-spell"), CHOSEN, 0, 5, POINTS, Map.of()))
+				.isEqualTo(Map.of("SORCERY_POINTS", 1));
+	}
+
+	@Test
+	void metamagicRules() {
+		assertThatExceptionOfType(RuleViolationException.class)
+				.isThrownBy(() -> SpellFeatureRules.metamagic(Set.of("metamagic-careful-spell"), CHOSEN, 1, 1, POINTS,
+						Map.of()))
+				.withMessage("The character has not chosen metamagic-careful-spell");
+		assertThatExceptionOfType(RuleViolationException.class)
+				.isThrownBy(() -> SpellFeatureRules.metamagic(Set.of("metamagic-twinned-spell",
+						"metamagic-quickened-spell"), CHOSEN, 1, 1, POINTS, Map.of()))
+				.withMessage("Only one metamagic option per spell, besides metamagic-empowered-spell: "
+						+ "metamagic-quickened-spell, metamagic-twinned-spell");
+		assertThatExceptionOfType(RuleViolationException.class)
+				.isThrownBy(() -> SpellFeatureRules.metamagic(Set.of("metamagic-twinned-spell"), CHOSEN, 3, 4, POINTS,
+						Map.of("SORCERY_POINTS", 2)))
+				.withMessage("Metamagic needs 4 sorcery points: 3 left");
+	}
+
+	// ---------- Overchannel ----------
+
+	private static final Set<String> OVERCHANNEL = Set.of("overchannel");
+
+	@Test
+	void overchannelHurtsFromTheSecondUse() {
+		SpellCastRules.Effect fireball = new SpellCastRules.Effect(4, null, null, AbilityKey.DEX, 15,
+				List.of(damage(8, DamageType.FIRE)), null);
+		CatalogSpellDetails details = details("fireball", 3, "Evocation");
+
+		assertThat(SpellFeatureRules.overchannel(OVERCHANNEL, details, fireball, Map.of()))
+				.isEqualTo(new SpellFeatureRules.Overchannel(1, null));
+		// cast at 4th level: 2d12 per level, then 3d12
+		assertThat(SpellFeatureRules.overchannel(OVERCHANNEL, details, fireball, Map.of("OVERCHANNEL", 1)))
+				.isEqualTo(new SpellFeatureRules.Overchannel(2, new SpellCastRules.Damage(
+						new SpellCastRules.Dice(8, Die.D12, 0), DamageType.NECROTIC)));
+		assertThat(SpellFeatureRules.overchannel(OVERCHANNEL, details, fireball, Map.of("OVERCHANNEL", 2)).selfDamage())
+				.isEqualTo(new SpellCastRules.Damage(new SpellCastRules.Dice(12, Die.D12, 0), DamageType.NECROTIC));
+	}
+
+	@Test
+	void overchannelRules() {
+		SpellCastRules.Effect damage = effect(damage(8, DamageType.FIRE));
+
+		assertThatExceptionOfType(RuleViolationException.class)
+				.isThrownBy(() -> SpellFeatureRules.overchannel(Set.of(), details("fireball", 3, null), damage, Map.of()))
+				.withMessage("The character has no overchannel");
+		assertThatExceptionOfType(RuleViolationException.class)
+				.isThrownBy(() -> SpellFeatureRules.overchannel(OVERCHANNEL, details("fire-bolt", 0, null), damage,
+						Map.of()))
+				.withMessage("overchannel works with spells of level 1 to 5: fire-bolt is level 0");
+		assertThatExceptionOfType(RuleViolationException.class)
+				.isThrownBy(() -> SpellFeatureRules.overchannel(OVERCHANNEL, details("chain-lightning", 6, null), damage,
+						Map.of()))
+				.withMessage("overchannel works with spells of level 1 to 5: chain-lightning is level 6");
+		assertThatExceptionOfType(RuleViolationException.class)
+				.isThrownBy(() -> SpellFeatureRules.overchannel(OVERCHANNEL, details("shield", 1, null), healing(0, 0),
+						Map.of()))
+				.withMessage("overchannel needs a spell that deals damage: shield");
+	}
+
+	@Test
+	void overchannelMaximizesTheDiceBeforeTheBonuses() {
+		SpellCastRules.Effect fireball = effect(damage(8, DamageType.FIRE));
+
+		SpellCastRules.Effect effect = SpellFeatureRules.apply(fireball, details("fireball", 3, "Evocation"),
+				new SpellFeatureRules.Caster(Set.of("empowered-evocation"), this::modifier, Optional.empty()), true);
+
+		// 8 × 6 + INT 4
+		assertThat(effect.damage()).containsExactly(
+				new SpellCastRules.Damage(new SpellCastRules.Dice(0, null, 52), DamageType.FIRE));
+	}
+
 	// ---------- helpers ----------
 
 	private int modifier(AbilityKey ability) {

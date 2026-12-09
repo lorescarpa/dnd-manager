@@ -9,6 +9,7 @@ import it.lorenzoscarpa.dnd.api.model.Alignment;
 import it.lorenzoscarpa.dnd.api.model.CastMethod;
 import it.lorenzoscarpa.dnd.api.model.CharacterClass;
 import it.lorenzoscarpa.dnd.api.model.CharacterCreateRequest;
+import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
 import it.lorenzoscarpa.dnd.api.model.CharacterSpellRequest;
 import it.lorenzoscarpa.dnd.api.model.DiceRoll;
 import it.lorenzoscarpa.dnd.api.model.FeatureChoice;
@@ -22,6 +23,7 @@ import it.lorenzoscarpa.dnd.user.UserEntity;
 import it.lorenzoscarpa.dnd.user.UserRepository;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -121,7 +123,80 @@ class SpellFeaturesServiceTest {
 						.die(it.lorenzoscarpa.dnd.api.model.Die.D10).bonus(4)));
 	}
 
+	// ---------- metamagic ----------
+
+	@Test
+	void metamagicSpendsTheSorceryPoints() {
+		UUID id = create(sorcerer());
+
+		SpellCastResult quickened = combatService.castSpell(id,
+				cantrip("fire-bolt").metamagic(Set.of("metamagic-quickened-spell")), owner);
+
+		assertThat(sorceryPointsUsed(quickened.getCharacter())).isEqualTo(2);
+		// 1 point left: Twinned on a 2nd level slot costs 2
+		assertThatExceptionOfType(RuleViolationException.class)
+				.isThrownBy(() -> combatService.castSpell(id,
+						slot("hold-person", 2).metamagic(Set.of("metamagic-twinned-spell")), owner))
+				.withMessage("Metamagic needs 2 sorcery points: 1 left");
+		CharacterSheet unchanged = characterService.get(id, owner);
+		assertThat(unchanged.getSpellSlots().get(1).getUsed()).isZero();
+		assertThat(unchanged.getConcentration()).isNull();
+	}
+
+	@Test
+	void anOptionNotChosenIsRejected() {
+		UUID id = create(sorcerer());
+
+		assertThatExceptionOfType(RuleViolationException.class)
+				.isThrownBy(() -> combatService.castSpell(id,
+						cantrip("fire-bolt").metamagic(Set.of("metamagic-careful-spell")), owner))
+				.withMessage("The character has not chosen metamagic-careful-spell");
+	}
+
+	// ---------- Overchannel ----------
+
+	@Test
+	void overchannelMaximizesTheDamageAndHurtsFromTheSecondUse() {
+		UUID id = create(new CharacterCreateRequest("Lia", Race.HUMAN, CharacterClass.WIZARD, Alignment.NEUTRAL_GOOD,
+				new AbilityScores(8, 14, 12, 16, 12, 10), 12, 80).subclass(Subclass.EVOCATION).level(14)
+				.spells(List.of(spell("fireball", true))));
+
+		SpellCastResult first = combatService.castSpell(id, slot("fireball", 3).overchannel(true), owner);
+
+		// 8d6 at their maximum, + INT 3 (Empowered Evocation)
+		assertThat(first.getEffect().getDamage()).singleElement()
+				.satisfies(fire -> assertThat(fire.getRoll()).isEqualTo(new DiceRoll().count(0).die(null).bonus(51)));
+		assertThat(first.getSelfDamage()).isNull();
+
+		SpellCastResult second = combatService.castSpell(id, slot("fireball", 3).overchannel(true), owner);
+
+		assertThat(second.getSelfDamage()).isEqualTo(new SpellDamage()
+				.roll(new DiceRoll().count(6).die(it.lorenzoscarpa.dnd.api.model.Die.D12).bonus(0))
+				.damageType(it.lorenzoscarpa.dnd.api.model.DamageType.NECROTIC));
+		assertThat(second.getCharacter().getResources())
+				.filteredOn(resource -> resource.getKey().equals("OVERCHANNEL"))
+				.singleElement()
+				.satisfies(counter -> assertThat(counter.getUsed()).isEqualTo(2));
+	}
+
 	// ---------- helpers ----------
+
+	/** 3rd level: 3 sorcery points, Quickened and Twinned Spell. */
+	private static CharacterCreateRequest sorcerer() {
+		return new CharacterCreateRequest("Zia", Race.HUMAN, CharacterClass.SORCERER, Alignment.NEUTRAL,
+				new AbilityScores(8, 14, 14, 10, 10, 16), 12, 20).level(3)
+				.featureChoices(choices(new FeatureChoice("metamagic-1", "metamagic-quickened-spell"),
+						new FeatureChoice("metamagic-1", "metamagic-twinned-spell")))
+				.spells(List.of(spell("fire-bolt", false), spell("hold-person", false)));
+	}
+
+	private static int sorceryPointsUsed(CharacterSheet sheet) {
+		return sheet.getResources().stream()
+				.filter(resource -> resource.getKey().equals("SORCERY_POINTS"))
+				.findFirst()
+				.orElseThrow()
+				.getUsed();
+	}
 
 	private UUID create(CharacterCreateRequest request) {
 		return characterService.create(request, owner).getId();

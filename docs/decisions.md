@@ -278,3 +278,6 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   Per gli incantesimi di 6°–9° del warlock SLOT e PACT_SLOT danno un `422` che indica
   MYSTIC_ARCANUM, invece del messaggio generico sugli slot mancanti. La corrispondenza tra
   suppliche e incantesimi è una costante del dominio, perché i dati SRD la riportano solo nel testo.
+- **Metamagia e Sovraccarico**: una sola opzione di metamagia per incantesimo, più Empowered, come
+  nell'SRD. Il "livello dell'incantesimo" del costo di Twinned e dei danni di Sovraccarico è il
+  livello di lancio (lo slot usato), come nell'uso comune della regola SRD.

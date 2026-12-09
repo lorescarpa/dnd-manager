@@ -221,9 +221,7 @@ class SpellCastServiceTest {
 		assertThatExceptionOfType(InvalidCharacterException.class)
 				.isThrownBy(() -> combatService.castSpell(id, request, owner))
 				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
-						new InvalidField("feature", "must be absent with CANTRIP"),
-						new InvalidField("metamagic", "is not available yet: it comes with the automated features; must be absent"),
-						new InvalidField("overchannel", "is not available yet: it comes with the automated features; must be absent")));
+						new InvalidField("feature", "must be absent with CANTRIP")));
 		assertThat(characterService.get(id, owner).getVersion()).isZero();
 	}
 

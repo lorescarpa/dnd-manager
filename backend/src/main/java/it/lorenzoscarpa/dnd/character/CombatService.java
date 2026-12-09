@@ -146,11 +146,6 @@ public class CombatService {
 		});
 	}
 
-	/** A request field of the automated features (docs/api.yaml), accepted from that phase on. */
-	private static InvalidField notAvailableYet(String field) {
-		return new InvalidField(field, "is not available yet: it comes with the automated features; must be absent");
-	}
-
 	// ---------- spells ----------
 
 	/**
@@ -164,12 +159,6 @@ public class CombatService {
 		CastMethod method = CastMethod.valueOf(request.getMethod().name());
 		List<InvalidField> errors = new ArrayList<>(
 				SpellCastRules.checkRequest(method, request.getSlotLevel(), request.getFeature()));
-		if (request.getMetamagic() != null && !request.getMetamagic().isEmpty()) {
-			errors.add(notAvailableYet("metamagic"));
-		}
-		if (Boolean.TRUE.equals(request.getOverchannel())) {
-			errors.add(notAvailableYet("overchannel"));
-		}
 		Optional<CatalogSpellDetails> found = srdCatalog.spellDetails(request.getSpell());
 		if (found.isEmpty()) {
 			errors.add(new InvalidField("spell", "is not an SRD spell"));
@@ -211,22 +200,39 @@ public class CombatService {
 			castLevel = cast.castLevel();
 			castingAbility = character.getCharacterClass().spellcastingAbility(level);
 		}
+		int proficiencyBonus = CharacterRules.proficiencyBonus(level);
+		int modifier = castingAbility
+				.map(ability -> CharacterRules.abilityModifier(character.getAbilityScores().score(ability)))
+				.orElse(0);
+		SpellCastRules.Effect effect = SpellCastRules.effect(spell, castLevel, level, modifier,
+				CharacterRules.spellAttackBonus(proficiencyBonus, modifier),
+				CharacterRules.spellSaveDc(proficiencyBonus, modifier));
+
+		// metamagic and Overchannel: their 422 before anything is saved
+		Set<String> chosenOptions = character.getFeatureChoices().stream()
+				.map(FeatureChoice::option)
+				.collect(Collectors.toSet());
+		SpellFeatureRules.metamagic(request.getMetamagic() == null ? Set.of() : request.getMetamagic(),
+				chosenOptions, spell.spell().level(), castLevel, featureData.resources(), character.getResourceUses())
+				.forEach(character::setResourceUsed);
+		boolean overchannel = Boolean.TRUE.equals(request.getOverchannel());
+		SpellCastRules.Damage selfDamage = null;
+		if (overchannel) {
+			SpellFeatureRules.Overchannel used = SpellFeatureRules.overchannel(featureData.featureIds(), spell, effect,
+					character.getResourceUses());
+			character.setResourceUsed(SpellFeatureRules.OVERCHANNEL, used.used());
+			selfDamage = used.selfDamage();
+		}
 		if (spell.concentration()) {
 			character.startConcentration(spell.spell().key()); // replaces the previous one
 		}
 		CharacterSheet sheet = save(character);
 
-		int proficiencyBonus = CharacterRules.proficiencyBonus(level);
-		int modifier = castingAbility
-				.map(ability -> CharacterRules.abilityModifier(character.getAbilityScores().score(ability)))
-				.orElse(0);
-		SpellCastRules.Effect effect = SpellFeatureRules.apply(
-				SpellCastRules.effect(spell, castLevel, level, modifier,
-						CharacterRules.spellAttackBonus(proficiencyBonus, modifier),
-						CharacterRules.spellSaveDc(proficiencyBonus, modifier)),
-				spell, new SpellFeatureRules.Caster(featureData.featureIds(), featureData.owner().modifier(),
-						PassiveEffects.dragonAncestorDamageType(character.getFeatureChoices())));
-		return new SpellCastResult(sheet, CharacterMapper.toDto(effect), null); // no Overchannel yet
+		SpellCastRules.Effect withFeatures = SpellFeatureRules.apply(effect, spell,
+				new SpellFeatureRules.Caster(featureData.featureIds(), featureData.owner().modifier(),
+						PassiveEffects.dragonAncestorDamageType(character.getFeatureChoices())),
+				overchannel);
+		return new SpellCastResult(sheet, CharacterMapper.toDto(withFeatures), CharacterMapper.toDto(selfDamage));
 	}
 
 	/** The spells, slots and state of the character, as the cast rules need them. */
