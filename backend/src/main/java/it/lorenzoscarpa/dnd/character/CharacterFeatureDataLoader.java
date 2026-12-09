@@ -1,9 +1,15 @@
 package it.lorenzoscarpa.dnd.character;
 
 import it.lorenzoscarpa.dnd.srd.CatalogBreathWeapon;
+import it.lorenzoscarpa.dnd.srd.CatalogClassFeature;
 import it.lorenzoscarpa.dnd.srd.CatalogLevelValues;
+import it.lorenzoscarpa.dnd.srd.CatalogTrait;
 import it.lorenzoscarpa.dnd.srd.SrdCatalog;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -32,12 +38,17 @@ class CharacterFeatureDataLoader {
 				&& character.getDraconicAncestry() != null
 				? srdCatalog.breathWeapon(character.getDraconicAncestry(), level)
 				: null;
+		FeatureRules.Owner owner = new FeatureRules.Owner(character.getCharacterClass(), subclass, level, modifier,
+				Set.copyOf(character.getFeatureChoices()), values, breathWeapon);
+		List<CatalogClassFeature> classFeatures = srdCatalog.classFeatures(character.getCharacterClass());
+		List<CatalogTrait> traits = srdCatalog.traits(character.getRace(), character.getSubrace());
 		return new CharacterFeatureData(
 				ResourceRules.resources(new ResourceRules.Owner(character.getCharacterClass(), subclass, level,
 						character.getRace(), modifier, character.getFeatureChoices(), values)),
-				new FeatureRules.Owner(character.getCharacterClass(), subclass, level, modifier,
-						character.getFeatureChoices(), values, breathWeapon),
-				srdCatalog.classFeatures(character.getCharacterClass()),
-				srdCatalog.traits(character.getRace(), character.getSubrace()));
+				owner, classFeatures, traits, FeatureRules.ids(owner, classFeatures, traits),
+				srdCatalog.monkWeapons(character.getAttacks().stream()
+						.map(AttackEntity::getSrdWeapon)
+						.filter(Objects::nonNull)
+						.collect(Collectors.toSet())));
 	}
 }

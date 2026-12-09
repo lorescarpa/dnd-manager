@@ -14,6 +14,7 @@ import it.lorenzoscarpa.dnd.api.model.CustomFeatureRequest;
 import it.lorenzoscarpa.dnd.api.model.DeathSaves;
 import it.lorenzoscarpa.dnd.api.model.Defenses;
 import it.lorenzoscarpa.dnd.api.model.DiceRoll;
+import it.lorenzoscarpa.dnd.api.model.ExtraDamage;
 import it.lorenzoscarpa.dnd.api.model.FeatureState;
 import it.lorenzoscarpa.dnd.api.model.InventoryItem;
 import it.lorenzoscarpa.dnd.api.model.InventoryItemRequest;
@@ -167,6 +168,9 @@ final class CharacterMapper {
 		Map<String, Integer> skillValues = skillValues(skills, expertise, proficiencyBonus, modifier, untrainedBonus);
 		VitalStatus vitalStatus = CharacterRules.vitalStatus(
 				entity.isDead(), entity.getCurrentHp(), entity.getDeathSaveSuccesses());
+		PassiveEffects.Owner passive = featureData.passiveOwner(entity);
+		int savingThrowBonus = PassiveEffects.savingThrowBonus(passive);
+		DamageDefenses defenses = PassiveEffects.defenses(passive);
 
 		// Named setters: the constructor with every argument would make it easy to swap two ints.
 		return new CharacterSheet()
@@ -224,14 +228,15 @@ final class CharacterMapper {
 				.abilityModifiers(abilityValues(modifier))
 				.proficiencyBonus(proficiencyBonus)
 				.initiative(CharacterRules.initiative(scores, untrainedBonus.applyAsInt(AbilityKey.DEX)))
-				.savingThrows(abilityValues(ability -> CharacterRules.savingThrow(
-						modifier.applyAsInt(ability), savingThrows.contains(ability), proficiencyBonus)))
+				.savingThrows(abilityValues(ability -> CharacterRules.savingThrow(modifier.applyAsInt(ability),
+						PassiveEffects.savingThrowProficient(passive, ability, savingThrows), proficiencyBonus)
+						+ savingThrowBonus))
 				.skills(skillValues)
 				.passivePerception(CharacterRules.passivePerception(skillValues.get(SkillKey.PERCEPTION.name())))
 				.effectiveMaxHp(CharacterRules.effectiveMaxHp(entity.getMaxHp(), entity.getExhaustion()))
 				.hitDie(convert(characterClass.hitDie(), it.lorenzoscarpa.dnd.api.model.Die.class))
-				.effectiveSpeed(CharacterRules.effectiveSpeed(
-						entity.getSpeed(), entity.getExhaustion(), conditions, vitalStatus))
+				.effectiveSpeed(CharacterRules.effectiveSpeed(entity.getSpeed() + PassiveEffects.speedBonus(passive),
+						entity.getExhaustion(), conditions, vitalStatus))
 				.vitalStatus(convert(vitalStatus, it.lorenzoscarpa.dnd.api.model.VitalStatus.class))
 				.spellcasting(characterClass.spellcastingAbility(level)
 						.map(ability -> new Spellcasting()
@@ -240,15 +245,13 @@ final class CharacterMapper {
 								.attackBonus(CharacterRules.spellAttackBonus(
 										proficiencyBonus, modifier.applyAsInt(ability))))
 						.orElse(null))
-				.attackOptions(attackOptions(entity, proficiencyBonus, modifier))
+				.attackOptions(attackOptions(entity, passive, featureData.monkWeapons()))
 				.defenses(new Defenses()
-						.resistances(convertAll(
-								CharacterRules.racialResistances(entity.getRace(), entity.getDraconicAncestry()),
-								it.lorenzoscarpa.dnd.api.model.DamageType.class))
-						.immunities(List.of())
-						.vulnerabilities(List.of()))
-				// Placeholder until the passive effects of the automated features (docs/domain.md).
-				.attacksPerAction(1)
+						.resistances(convertAll(sorted(defenses.resistances()), it.lorenzoscarpa.dnd.api.model.DamageType.class))
+						.immunities(convertAll(sorted(defenses.immunities()), it.lorenzoscarpa.dnd.api.model.DamageType.class))
+						.vulnerabilities(convertAll(sorted(defenses.vulnerabilities()),
+								it.lorenzoscarpa.dnd.api.model.DamageType.class)))
+				.attacksPerAction(PassiveEffects.attacksPerAction(passive))
 				.features(toFeatureDtos(entity, spellData, featureData, vitalStatus));
 	}
 
@@ -414,9 +417,7 @@ final class CharacterMapper {
 		boolean freePactSlot = SpellSlotRules.pactSlots(entity.getCharacterClass(), spellData.table())
 				.map(pact -> entity.getPactSlotsUsed() < pact.max())
 				.orElse(false);
-		// as for casting spells: not dead, above 0 HP and without the unconscious condition
-		boolean conscious = vitalStatus == VitalStatus.CONSCIOUS
-				&& !entity.getConditions().contains(Condition.UNCONSCIOUS);
+		boolean conscious = CharacterFeatureData.conscious(entity);
 		FeatureRules.State state = new FeatureRules.State(featureData.resources(), entity.getResourceUses(),
 				entity.getActiveEffects(), freeSpellSlot, freePactSlot, conscious);
 		return FeatureRules.features(featureData.owner(), featureData.classFeatures(), featureData.traits(), state)
@@ -489,53 +490,59 @@ final class CharacterMapper {
 				.description(feature.getDescription());
 	}
 
-	/** One option per user attack, in their order, then the unarmed strike. */
-	private static List<AttackOption> attackOptions(CharacterEntity entity, int proficiencyBonus,
-			ToIntFunction<AbilityKey> modifier) {
+	/**
+	 * One option per user attack, in their order, then the unarmed strike, with the passive effects
+	 * of the features.
+	 */
+	private static List<AttackOption> attackOptions(CharacterEntity entity, PassiveEffects.Owner passive,
+			Set<String> monkWeapons) {
 		int criticalRange = CharacterRules.criticalRange(entity.getSubclass(), entity.getLevel());
 		List<AttackOption> options = new ArrayList<>();
 		for (AttackEntity attack : entity.getAttacks()) {
-			int abilityModifier = modifier.applyAsInt(attack.getAbility());
-			int damageBonus = CharacterRules.damageBonus(abilityModifier, attack.getMagicBonus());
-			options.add(new AttackOption()
+			PassiveEffects.AttackValues values = PassiveEffects.weaponAttack(passive, new PassiveEffects.Weapon(
+					attack.getKind(), attack.getAbility(), attack.isProficient(), attack.getDamageDiceCount(),
+					attack.getDamageDie(), attack.getVersatileDie(), attack.getMagicBonus(), attack.getProperties(),
+					attack.getSrdWeapon() != null && monkWeapons.contains(attack.getSrdWeapon())));
+			options.add(attackOption(values)
 					.attackId(attack.getId())
 					.name(attack.getName())
 					.kind(convert(attack.getKind(), it.lorenzoscarpa.dnd.api.model.AttackKind.class))
-					.toHitBonus(CharacterRules.attackBonus(
-							abilityModifier, attack.isProficient(), proficiencyBonus, attack.getMagicBonus()))
-					.damage(diceRoll(attack.getDamageDiceCount(), attack.getDamageDie(), damageBonus))
-					.versatileDamage(attack.getVersatileDie() == null
-							? null
-							: diceRoll(attack.getDamageDiceCount(), attack.getVersatileDie(), damageBonus))
 					.damageType(convert(attack.getDamageType(), it.lorenzoscarpa.dnd.api.model.DamageType.class))
 					.criticalRange(criticalRange)
 					.normalRange(attack.getNormalRange())
-					.longRange(attack.getLongRange())
-					.criticalExtraDice(0) // from here on, placeholders until the automated features
-					.oncePerTurnDamage(List.of())
-					.bonusActionDamage(null));
+					.longRange(attack.getLongRange()));
 		}
-		int strength = modifier.applyAsInt(AbilityKey.STR);
-		options.add(new AttackOption()
+		options.add(attackOption(PassiveEffects.unarmedStrike(passive))
 				.attackId(null)
 				.name(CharacterRules.UNARMED_STRIKE)
 				.kind(it.lorenzoscarpa.dnd.api.model.AttackKind.MELEE)
-				.toHitBonus(CharacterRules.attackBonus(strength, true, proficiencyBonus, 0))
-				.damage(new DiceRoll().count(0).die(null).bonus(CharacterRules.unarmedDamage(strength)))
-				.versatileDamage(null)
 				.damageType(it.lorenzoscarpa.dnd.api.model.DamageType.BLUDGEONING)
 				.criticalRange(criticalRange)
 				.normalRange(null)
-				.longRange(null)
-				.criticalExtraDice(0)
-				.oncePerTurnDamage(List.of())
-				.bonusActionDamage(null));
+				.longRange(null));
 		return options;
 	}
 
-	private static DiceRoll diceRoll(int count, Die die, int bonus) {
-		return new DiceRoll().count(count).die(convert(die, it.lorenzoscarpa.dnd.api.model.Die.class)).bonus(bonus);
+	private static AttackOption attackOption(PassiveEffects.AttackValues values) {
+		return new AttackOption()
+				.toHitBonus(values.toHitBonus())
+				.damage(toDto(values.damage()))
+				.versatileDamage(values.versatileDamage() == null ? null : toDto(values.versatileDamage()))
+				.criticalExtraDice(values.criticalExtraDice())
+				.oncePerTurnDamage(toExtraDtos(values.oncePerTurnDamage()))
+				.extraDamage(toExtraDtos(values.extraDamage()))
+				.bonusActionDamage(values.bonusActionDamage() == null ? null : toDto(values.bonusActionDamage()));
 	}
+
+	private static List<ExtraDamage> toExtraDtos(List<PassiveEffects.ExtraDamage> damage) {
+		return damage.stream()
+				.map(extra -> new ExtraDamage()
+						.feature(extra.feature())
+						.roll(toDto(extra.roll()))
+						.damageType(convertNullable(extra.damageType(), it.lorenzoscarpa.dnd.api.model.DamageType.class)))
+				.toList();
+	}
+
 
 	static SpellEffect toDto(SpellCastRules.Effect effect) {
 		return new SpellEffect()
@@ -562,6 +569,11 @@ final class CharacterMapper {
 	}
 
 	// ---------- helpers: enums and collections ----------
+
+	/** Enum constants in declaration order: the sets of the domain have none. */
+	private static <E extends Enum<E>> List<E> sorted(Set<E> values) {
+		return values.stream().sorted().toList();
+	}
 
 	private static <T extends Enum<T>> T convert(Enum<?> source, Class<T> target) {
 		return Enum.valueOf(target, source.name());

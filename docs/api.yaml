@@ -2126,7 +2126,11 @@ components:
         savingThrows:
           allOf:
             - $ref: "#/components/schemas/AbilityValues"
-          description: "Calcolato: modificatore + (competente ? proficiencyBonus : 0)."
+          description: |
+            Calcolato: modificatore + (competente ? proficiencyBonus : 0) + bonus dei privilegi
+            (Aura di protezione). Competente se la caratteristica è in savingThrowProficiencies o
+            con una competenza data dai privilegi (Mente sfuggente, Anima adamantina), che non si
+            salva.
           readOnly: true
         skills:
           allOf:
@@ -2422,6 +2426,13 @@ components:
             client aggiunge al tiro.
           items:
             $ref: "#/components/schemas/ExtraDamage"
+        extraDamage:
+          type: array
+          description: |
+            Danni in più a ogni colpo dei privilegi con un dado diverso da quello dell'arma (es.
+            Punizione divina migliorata), che il client aggiunge al tiro.
+          items:
+            $ref: "#/components/schemas/ExtraDamage"
         bonusActionDamage:
           oneOf:
             - $ref: "#/components/schemas/DiceRoll"
@@ -2442,6 +2453,7 @@ components:
         - longRange
         - criticalExtraDice
         - oncePerTurnDamage
+        - extraDamage
         - bonusActionDamage
 
     ExtraDamage:

@@ -252,3 +252,15 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   che il personaggio non ha più si cancellano, come per gli slot.
 - **Percezione del divino con massimo 0**: con mod. CAR ≤ −1 il massimo è 0 e la risorsa resta
   nella scheda, così l'utente vede che non ha usi.
+- **Effetti passivi** (2026-12-09): chi ha un privilegio lo decide l'elenco `features` (livello,
+  sottoclasse e scelte come stili, suppliche e antenato draconico), così le regole passive non
+  ripetono quei controlli. Le stesse difese valgono nella scheda e nei danni applicati; un tipo con
+  immunità non compare anche tra le resistenze.
+- **Colpo senz'armi e "attacchi con arma"**: il colpo senz'armi non conta come attacco con arma per
+  Attacco furtivo, Colpo divino, Arma sacra e Punizione divina migliorata. Critico brutale e
+  Attacchi selvaggi gli si applicano solo quando ha il dado delle arti marziali.
+- **Danni in più a ogni colpo**: un campo dedicato, `AttackOption.extraDamage` (es. Punizione
+  divina migliorata), separato da `oncePerTurnDamage`, così il client sa cosa sommare a ogni colpo
+  e cosa una sola volta per turno.
+- **Competenze nei TS dai privilegi** (Mente sfuggente, Anima adamantina): calcolate dal backend,
+  non salvate in `savingThrowProficiencies`, come gli altri valori che dipendono dal livello.

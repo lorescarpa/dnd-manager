@@ -140,7 +140,9 @@ public final class CharacterRules {
 	/**
 	 * 0 when the character cannot move (not conscious, a condition that prevents movement,
 	 * exhaustion 5 or more), halved rounding down with exhaustion 2 or more, otherwise the base
-	 * speed. Feature bonuses (e.g. Fast Movement) come with the automated features.
+	 * speed.
+	 *
+	 * @param speed the base speed with the bonuses of the features (PassiveEffects.speedBonus)
 	 */
 	public static int effectiveSpeed(int speed, int exhaustion, Set<Condition> conditions, VitalStatus status) {
 		if (status != VitalStatus.CONSCIOUS || exhaustion >= 5

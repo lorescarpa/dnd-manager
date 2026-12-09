@@ -74,7 +74,7 @@ public class CombatService {
 		}
 		CombatRules.DamageOutcome outcome = CombatRules.takeDamage(character.vitalState(), request.getAmount(),
 				DamageType.valueOf(request.getDamageType().name()), Boolean.TRUE.equals(request.getCritical()),
-				DamageDefenses.racial(character.getRace(), character.getDraconicAncestry()),
+				PassiveEffects.defenses(featureDataLoader.load(character).passiveOwner(character)),
 				effectiveMaxHp(character));
 		character.applyVitalState(outcome.state());
 		CharacterSheet sheet = save(character); // ends the concentration at 0 HP or dead
