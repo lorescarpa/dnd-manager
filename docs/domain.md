@@ -218,7 +218,9 @@ Lo stesso bonus per i check non competenti vale per l'iniziativa, che è un chec
   - il druido del Circolo della Terra ha un trucchetto in più dal 2° livello;
   - il warlock con il Patto del tomo sceglie 3 trucchetti di qualsiasi lista;
   - il warlock con la supplica Book of Ancient Secrets sceglie rituali di qualsiasi lista, di
-    livello non superiore a ⌈livello / 2⌉, che può lanciare solo come rituali;
+    livello non superiore a ⌈livello / 2⌉, che può lanciare solo come rituali. Un rituale fuori
+    dalla lista del warlock conta come rituale del libro; uno della lista è un incantesimo
+    conosciuto normale;
   - il warlock sceglie un incantesimo da warlock per ogni livello di Arcano mistico (6° dall'11°
     livello, 7° dal 13°, 8° dal 15°, 9° dal 17°), che si lancia solo con Arcano mistico.
 - Se un cambio della scheda (livello, classe, caratteristiche) rende non validi dati salvati
@@ -804,7 +806,8 @@ Regole comuni:
   `FIENDISH_RESILIENCE_<TIPO>`, resistenza a quel tipo; dura finché l'utente non ne sceglie un
   altro, anche dopo il riposo lungo (eccezione alla regola dei riposi).
 - Arcano mistico: metodo di lancio `MYSTIC_ARCANUM`; consuma l'uso del livello dell'incantesimo, che
-  è anche il livello di lancio.
+  è anche il livello di lancio. Gli incantesimi di 6°–9° livello del warlock si lanciano solo così
+  (`422` con SLOT e PACT_SLOT).
 - Maestro mistico: azzera gli slot del patto usati.
 - Suppliche:
   - Agonizing Blast: mod. CAR ai danni di Eldritch Blast. Thirsting Blade: 2 attacchi per azione

@@ -102,6 +102,18 @@ public class SrdCatalog {
 				.collect(Collectors.toMap(CatalogSpell::key, Function.identity()));
 	}
 
+	/** The given keys that are SRD rituals. */
+	@Transactional(readOnly = true)
+	public Set<String> rituals(Collection<String> keys) {
+		if (keys.isEmpty()) {
+			return Set.of();
+		}
+		return spellRepository.findByKeyIn(keys).stream()
+				.filter(SrdSpellEntity::isRitual)
+				.map(SrdSpellEntity::getKey)
+				.collect(Collectors.toSet());
+	}
+
 	/** The spell with its dice, for casting it; empty if the key is not an SRD spell. */
 	@Transactional(readOnly = true)
 	public Optional<CatalogSpellDetails> spellDetails(String key) {

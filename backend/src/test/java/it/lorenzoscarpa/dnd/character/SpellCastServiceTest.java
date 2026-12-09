@@ -207,23 +207,22 @@ class SpellCastServiceTest {
 				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
 						new InvalidField("slotLevel", "is required with SLOT"),
 						new InvalidField("spell", "is not an SRD spell")));
-		assertThatExceptionOfType(InvalidCharacterException.class)
+		assertThatExceptionOfType(RuleViolationException.class)
 				.isThrownBy(() -> combatService.castSpell(id, cast("fireball", "MYSTIC_ARCANUM"), owner))
-				.satisfies(e -> assertThat(e.getErrors()).extracting(InvalidField::field).containsExactly("method"));
+				.withMessage("fireball is a level 3 spell: MYSTIC_ARCANUM is only for spells of level 6 to 9");
 	}
 
 	@Test
 	void automatedFeatureFieldsAreRejectedSortedByField() {
 		UUID id = characterService.create(wizard(5), owner).getId();
-		SpellCastRequest request = cast("fire-bolt", "FEATURE").feature("pact-of-the-tome")
+		SpellCastRequest request = cast("fire-bolt", "CANTRIP").feature("pact-of-the-tome")
 				.metamagic(Set.of("metamagic-careful-spell")).overchannel(true);
 
 		assertThatExceptionOfType(InvalidCharacterException.class)
 				.isThrownBy(() -> combatService.castSpell(id, request, owner))
 				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
-						new InvalidField("feature", "is not available yet: it comes with the automated features; must be absent"),
+						new InvalidField("feature", "must be absent with CANTRIP"),
 						new InvalidField("metamagic", "is not available yet: it comes with the automated features; must be absent"),
-						new InvalidField("method", "FEATURE is not available yet: it comes with the automated features"),
 						new InvalidField("overchannel", "is not available yet: it comes with the automated features; must be absent")));
 		assertThat(characterService.get(id, owner).getVersion()).isZero();
 	}

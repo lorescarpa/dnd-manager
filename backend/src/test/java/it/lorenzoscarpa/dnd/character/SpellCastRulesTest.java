@@ -49,6 +49,8 @@ class SpellCastRulesTest {
 	private static final CatalogSpellDetails WALL_OF_FIRE = details("wall-of-fire", 4, false, true, null,
 			AbilityKey.DEX);
 	private static final CatalogSpellDetails HEX = details("hex", 1, false, true, null, null);
+	private static final CatalogSpellDetails CIRCLE_OF_DEATH = details("circle-of-death", 6, false, false, null,
+			AbilityKey.CON);
 
 	// ---------- the request ----------
 
@@ -63,16 +65,19 @@ class SpellCastRulesTest {
 	}
 
 	@Test
-	void mysticArcanumIsRefusedUntilItsUsesAreTracked() {
+	void mysticArcanumHasNoSlotLevel() {
 		assertThat(SpellCastRules.checkRequest(CastMethod.MYSTIC_ARCANUM, 6)).containsExactly(
-				new InvalidField("slotLevel", "must be absent with MYSTIC_ARCANUM"),
-				new InvalidField("method", "MYSTIC_ARCANUM is not available yet: its uses come with the automated features"));
+				new InvalidField("slotLevel", "must be absent with MYSTIC_ARCANUM"));
+		assertThat(SpellCastRules.checkRequest(CastMethod.MYSTIC_ARCANUM, null)).isEmpty();
 	}
 
 	@Test
-	void featureMethodIsRefusedUntilTheAutomatedFeatures() {
+	void featureOnlyWithTheFeatureMethod() {
 		assertThat(SpellCastRules.checkRequest(CastMethod.FEATURE, null)).containsExactly(
-				new InvalidField("method", "FEATURE is not available yet: it comes with the automated features"));
+				new InvalidField("feature", "is required with FEATURE"));
+		assertThat(SpellCastRules.checkRequest(CastMethod.FEATURE, null, "infernal-legacy")).isEmpty();
+		assertThat(SpellCastRules.checkRequest(CastMethod.CANTRIP, null, "infernal-legacy")).containsExactly(
+				new InvalidField("feature", "must be absent with CANTRIP"));
 	}
 
 	// ---------- who can cast ----------
@@ -322,6 +327,42 @@ class SpellCastRulesTest {
 		Effect effect = SpellCastRules.effect(HOLD_PERSON, 2, 5, 3, 6, 14);
 
 		assertThat(effect).isEqualTo(new Effect(2, null, null, AbilityKey.WIS, 14, List.of(), null));
+	}
+
+	// ---------- Mystic Arcanum and Book of Ancient Secrets ----------
+
+	@Test
+	void mysticArcanumCastsAtTheSpellLevelWithoutSlots() {
+		Caster warlock = new CasterBuilder(warlock5(0)).spell("circle-of-death", false).build();
+
+		SpellCastRules.Cast cast = SpellCastRules.cast(warlock, CIRCLE_OF_DEATH, CastMethod.MYSTIC_ARCANUM, null);
+
+		assertThat(cast.castLevel()).isEqualTo(6);
+		assertThat(cast.slotsUsed()).isEqualTo(SpellSlotRules.none());
+		assertThat(cast.pactSlotsUsed()).isZero();
+		expectViolation(warlock, HEX, CastMethod.MYSTIC_ARCANUM, null,
+				"hex is a level 1 spell: MYSTIC_ARCANUM is only for spells of level 6 to 9");
+	}
+
+	@Test
+	void aWarlockCastsItsSpellsOfSixthLevelOnlyWithMysticArcanum() {
+		Caster warlock = new CasterBuilder(warlock5(0)).spell("circle-of-death", false).build();
+
+		expectViolation(warlock, CIRCLE_OF_DEATH, CastMethod.PACT_SLOT, null,
+				"circle-of-death is a level 6 spell: a warlock casts it with MYSTIC_ARCANUM");
+		expectViolation(warlock, CIRCLE_OF_DEATH, CastMethod.SLOT, 6,
+				"circle-of-death is a level 6 spell: a warlock casts it with MYSTIC_ARCANUM");
+	}
+
+	@Test
+	void theRitualsOfTheBookOnlyAsRituals() {
+		// detect magic is not a warlock spell (no classes in these details)
+		Caster warlock = new CasterBuilder(warlock5(0)).spell("detect-magic", false)
+				.option(SpellCastRules.BOOK_OF_ANCIENT_SECRETS).build();
+
+		expectViolation(warlock, DETECT_MAGIC, CastMethod.PACT_SLOT, null,
+				"detect-magic is a Book of Ancient Secrets ritual: cast it with RITUAL");
+		assertThat(SpellCastRules.cast(warlock, DETECT_MAGIC, CastMethod.RITUAL, null).castLevel()).isEqualTo(1);
 	}
 
 	// ---------- helpers ----------

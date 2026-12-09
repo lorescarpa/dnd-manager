@@ -22,6 +22,8 @@ final class SpellCastRules {
 
 	/** The warlock invocation that allows casting rituals. */
 	static final String BOOK_OF_ANCIENT_SECRETS = "eldritch-invocation-book-of-ancient-secrets";
+	/** Mystic Arcanum: spells of level 6 to 9. */
+	static final int MYSTIC_ARCANUM_MIN_LEVEL = 6;
 
 	private SpellCastRules() {
 	}
@@ -56,11 +58,13 @@ final class SpellCastRules {
 			List<Damage> damage, Dice healing) {
 	}
 
-	/**
-	 * {@code slotLevel} only with SLOT; Mystic Arcanum needs its uses, tracked from the automated
-	 * features on (docs/decisions.md), so it is refused until then.
-	 */
+	/** As below, without the feature. */
 	static List<InvalidField> checkRequest(CastMethod method, Integer slotLevel) {
+		return checkRequest(method, slotLevel, null);
+	}
+
+	/** {@code slotLevel} only with SLOT, {@code feature} only with FEATURE. */
+	static List<InvalidField> checkRequest(CastMethod method, Integer slotLevel, String feature) {
 		List<InvalidField> errors = new ArrayList<>();
 		if (method == CastMethod.SLOT && slotLevel == null) {
 			errors.add(new InvalidField("slotLevel", "is required with SLOT"));
@@ -68,28 +72,32 @@ final class SpellCastRules {
 		if (method != CastMethod.SLOT && slotLevel != null) {
 			errors.add(new InvalidField("slotLevel", "must be absent with " + method));
 		}
-		if (method == CastMethod.MYSTIC_ARCANUM) {
-			errors.add(new InvalidField("method",
-					"MYSTIC_ARCANUM is not available yet: its uses come with the automated features"));
+		if (method == CastMethod.FEATURE && feature == null) {
+			errors.add(new InvalidField("feature", "is required with FEATURE"));
 		}
-		if (method == CastMethod.FEATURE) {
-			errors.add(new InvalidField("method", "FEATURE is not available yet: it comes with the automated features"));
+		if (method != CastMethod.FEATURE && feature != null) {
+			errors.add(new InvalidField("feature", "must be absent with " + method));
 		}
 		return errors;
 	}
 
-	/**
-	 * Checks that the character can cast the spell this way and spends the slot. Call it only with
-	 * a request that passed {@link #checkRequest}.
-	 */
-	static Cast cast(Caster caster, CatalogSpellDetails details, CastMethod method, Integer slotLevel) {
-		VitalState state = caster.state();
+	/** Not dead, above 0 HP and without the unconscious condition (422). */
+	static void requireConscious(VitalState state, Set<Condition> conditions) {
 		if (state.dead()) {
 			throw new RuleViolationException("A dead character cannot cast spells");
 		}
-		if (state.currentHp() == 0 || caster.conditions().contains(Condition.UNCONSCIOUS)) {
+		if (state.currentHp() == 0 || conditions.contains(Condition.UNCONSCIOUS)) {
 			throw new RuleViolationException("An unconscious character cannot cast spells");
 		}
+	}
+
+	/**
+	 * Checks that the character can cast one of its spells this way and spends the slot. Call it
+	 * only with a request that passed {@link #checkRequest}. FEATURE is {@link FeatureSpellRules};
+	 * the use of MYSTIC_ARCANUM is spent by {@link FeatureSpellRules#spendMysticArcanum}.
+	 */
+	static Cast cast(Caster caster, CatalogSpellDetails details, CastMethod method, Integer slotLevel) {
+		requireConscious(caster.state(), caster.conditions());
 		CatalogSpell spell = details.spell();
 		Boolean prepared = caster.spells().get(spell.key());
 		if (prepared == null) {
@@ -102,8 +110,19 @@ final class SpellCastRules {
 			throw new RuleViolationException(
 					spell.key() + " is a level " + spell.level() + " spell: CANTRIP is only for cantrips");
 		}
+		if (caster.characterClass() == CharacterClass.WARLOCK
+				&& (method == CastMethod.SLOT || method == CastMethod.PACT_SLOT)) {
+			checkWarlockSlot(caster, details);
+		}
 		return switch (method) {
 			case CANTRIP -> new Cast(caster.level(), caster.slotsUsed(), caster.pactSlotsUsed());
+			case MYSTIC_ARCANUM -> {
+				if (spell.level() < MYSTIC_ARCANUM_MIN_LEVEL) {
+					throw new RuleViolationException(spell.key() + " is a level " + spell.level()
+							+ " spell: MYSTIC_ARCANUM is only for spells of level 6 to 9");
+				}
+				yield new Cast(spell.level(), caster.slotsUsed(), caster.pactSlotsUsed());
+			}
 			case RITUAL -> {
 				checkRitual(caster, details, prepared);
 				yield new Cast(spell.level(), caster.slotsUsed(), caster.pactSlotsUsed());
@@ -116,7 +135,7 @@ final class SpellCastRules {
 				checkPrepared(caster, spell, prepared);
 				yield castWithPactSlot(caster, spell);
 			}
-			case MYSTIC_ARCANUM, FEATURE -> throw new IllegalArgumentException("Refused by checkRequest");
+			case FEATURE -> throw new IllegalArgumentException("FEATURE is cast with FeatureSpellRules");
 		};
 	}
 
@@ -142,6 +161,22 @@ final class SpellCastRules {
 	}
 
 	// ---------- helpers ----------
+
+	/**
+	 * A warlock casts its spells of 6th level and up only with Mystic Arcanum, the rituals of Book of
+	 * Ancient Secrets (outside its list) only as rituals (docs/decisions.md).
+	 */
+	private static void checkWarlockSlot(Caster caster, CatalogSpellDetails details) {
+		CatalogSpell spell = details.spell();
+		if (spell.level() >= MYSTIC_ARCANUM_MIN_LEVEL) {
+			throw new RuleViolationException(spell.key() + " is a level " + spell.level()
+					+ " spell: a warlock casts it with MYSTIC_ARCANUM");
+		}
+		if (details.ritual() && !spell.classes().contains(CharacterClass.WARLOCK)
+				&& caster.chosenOptions().contains(BOOK_OF_ANCIENT_SECRETS)) {
+			throw new RuleViolationException(spell.key() + " is a Book of Ancient Secrets ritual: cast it with RITUAL");
+		}
+	}
 
 	/**
 	 * SRD Ritual Casting: the wizard from the spellbook, even unprepared; cleric and druid if
