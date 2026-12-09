@@ -14,6 +14,7 @@ import it.lorenzoscarpa.dnd.api.model.CustomFeatureRequest;
 import it.lorenzoscarpa.dnd.api.model.DeathSaves;
 import it.lorenzoscarpa.dnd.api.model.Defenses;
 import it.lorenzoscarpa.dnd.api.model.DiceRoll;
+import it.lorenzoscarpa.dnd.api.model.FeatureState;
 import it.lorenzoscarpa.dnd.api.model.InventoryItem;
 import it.lorenzoscarpa.dnd.api.model.InventoryItemRequest;
 import it.lorenzoscarpa.dnd.api.model.PactMagic;
@@ -246,9 +247,9 @@ final class CharacterMapper {
 								it.lorenzoscarpa.dnd.api.model.DamageType.class))
 						.immunities(List.of())
 						.vulnerabilities(List.of()))
-				// Placeholders until the automated features are implemented (docs/domain.md).
+				// Placeholder until the passive effects of the automated features (docs/domain.md).
 				.attacksPerAction(1)
-				.features(List.of());
+				.features(toFeatureDtos(entity, spellData, featureData, vitalStatus));
 	}
 
 	// ---------- helpers: requests ----------
@@ -398,6 +399,38 @@ final class CharacterMapper {
 		spells.sort(Comparator.comparing(it.lorenzoscarpa.dnd.api.model.CharacterSpell::getLevel)
 				.thenComparing(it.lorenzoscarpa.dnd.api.model.CharacterSpell::getName));
 		return spells;
+	}
+
+	/** The automated features, with their availability from the saved state. */
+	private static List<FeatureState> toFeatureDtos(CharacterEntity entity, CharacterSpellData spellData,
+			CharacterFeatureData featureData, VitalStatus vitalStatus) {
+		List<Integer> maxSlots = SpellSlotRules.maxSlots(entity.getCharacterClass(), spellData.table(),
+				entity.getExtraSpellSlots());
+		List<Integer> usedSlots = entity.getSpellSlotsUsed();
+		boolean freeSpellSlot = false;
+		for (int i = 0; i < SpellSlotRules.LEVELS; i++) {
+			freeSpellSlot |= usedSlots.get(i) < maxSlots.get(i);
+		}
+		boolean freePactSlot = SpellSlotRules.pactSlots(entity.getCharacterClass(), spellData.table())
+				.map(pact -> entity.getPactSlotsUsed() < pact.max())
+				.orElse(false);
+		// as for casting spells: not dead, above 0 HP and without the unconscious condition
+		boolean conscious = vitalStatus == VitalStatus.CONSCIOUS
+				&& !entity.getConditions().contains(Condition.UNCONSCIOUS);
+		FeatureRules.State state = new FeatureRules.State(featureData.resources(), entity.getResourceUses(),
+				entity.getActiveEffects(), freeSpellSlot, freePactSlot, conscious);
+		return FeatureRules.features(featureData.owner(), featureData.classFeatures(), featureData.traits(), state)
+				.stream()
+				.map(feature -> new FeatureState()
+						.key(feature.key())
+						.name(feature.name())
+						.kind(convert(feature.kind(), it.lorenzoscarpa.dnd.api.model.FeatureKind.class))
+						.cost(convertNullable(feature.cost(), it.lorenzoscarpa.dnd.api.model.ActionCost.class))
+						.resource(feature.resource())
+						.available(feature.available())
+						.dice(feature.dice() == null ? null : toDto(feature.dice()))
+						.saveDc(feature.saveDc()))
+				.toList();
 	}
 
 	/** Only the levels with at least one slot, in level order. */

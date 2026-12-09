@@ -53,6 +53,20 @@ public class SrdCatalog {
 		this.breathWeaponRepository = breathWeaponRepository;
 	}
 
+	/**
+	 * Every feature of the class and of its subclasses, options included, sorted by level and name
+	 * (the order of the sheet, as in the SRD listing of the features).
+	 */
+	@Transactional(readOnly = true)
+	public List<CatalogClassFeature> classFeatures(CharacterClass characterClass) {
+		return featureRepository.findByCharacterClass(characterClass).stream()
+				.sorted(Comparator.comparingInt(SrdFeatureEntity::getLevel).thenComparing(SrdFeatureEntity::getName))
+				.map(feature -> new CatalogClassFeature(feature.getKey(), feature.getName(), feature.getSubclass(),
+						feature.getLevel(), feature.getParentKey(),
+						feature.getOptions().stream().map(SrdFeatureEntity.Option::getKey).toList()))
+				.toList();
+	}
+
 	/** Every feature of the class and of its subclasses, options included, by key. */
 	@Transactional(readOnly = true)
 	public Map<String, CatalogFeature> features(CharacterClass characterClass) {

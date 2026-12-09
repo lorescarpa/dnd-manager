@@ -37,7 +37,8 @@ class DomainEnumsTest {
 				Arguments.of(Recharge.class, it.lorenzoscarpa.dnd.api.model.Recharge.class),
 				Arguments.of(Condition.class, it.lorenzoscarpa.dnd.api.model.Condition.class),
 				Arguments.of(VitalStatus.class, it.lorenzoscarpa.dnd.api.model.VitalStatus.class),
-				Arguments.of(CastMethod.class, it.lorenzoscarpa.dnd.api.model.CastMethod.class));
+				Arguments.of(CastMethod.class, it.lorenzoscarpa.dnd.api.model.CastMethod.class),
+				Arguments.of(FeatureKind.class, it.lorenzoscarpa.dnd.api.model.FeatureKind.class));
 	}
 
 	@ParameterizedTest(name = "{0}")
