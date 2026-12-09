@@ -13,13 +13,14 @@ e condividerle all'interno di campagne gestite da un Master (DM).
 | Backend: campagne (inviti, partecipanti, permessi)                       | completato           |
 | Backend: Assistente al combattimento (turno, danni, incantesimi, riposi) | completato           |
 | Backend: privilegi automatizzati (SRD)                                   | completato           |
-| Frontend Angular                                                         | non ancora iniziato  |
+| Frontend: workspace Angular, libreria UI, client generato                | in corso             |
 
 ## Stack
 
 - **Backend**: Java 21, Spring Boot 4, Spring Security (JWT HS256), Spring Data JPA, Flyway, Maven
 - **Database**: PostgreSQL 17
-- **Frontend**: Angular (standalone, Signals, SignalStore), client generato dal contratto API
+- **Frontend**: Angular 22 (standalone, zoneless, Signals, SignalStore), Tailwind CSS 4, Storybook,
+  client generato dal contratto API
 - **API**: contract-first con OpenAPI 3.1 (`docs/api.yaml`)
 
 ## Struttura del repository
@@ -27,7 +28,7 @@ e condividerle all'interno di campagne gestite da un Master (DM).
 ```
 dnd-manager/
 ├── backend/            API REST Spring Boot (vedi backend/README.md)
-├── frontend/           applicazione Angular (in arrivo)
+├── frontend/           workspace Angular: app e libreria UI (vedi frontend/README.md)
 ├── docs/
 │   ├── domain.md       entità, vincoli, regole e permessi
 │   ├── api.yaml        contratto OpenAPI: fonte di verità per backend e frontend
@@ -38,7 +39,8 @@ dnd-manager/
 
 ## Prerequisiti
 
-- **JDK 21**
+- **JDK 21**: per il backend e per generare il client del frontend
+- **Node.js** 22.22+, 24.15+ o 26+, con npm
 - **Docker**: per il database locale e per i test (Testcontainers)
 - Maven non serve: il backend include il Maven Wrapper (`mvnw`)
 
@@ -73,6 +75,14 @@ dnd-manager/
    - Swagger UI: <http://localhost:8080/swagger-ui.html>. Fai login e usa **Authorize** con il token ricevuto.
    - Oppure le richieste pronte in [backend/api.http](backend/api.http), con l'estensione REST Client di VS Code.
 
+5. **Avvia il frontend** (con il backend attivo: le chiamate a `/api` vanno a `localhost:8080`)
+
+   ```bash
+   cd frontend
+   npm install
+   npm start                   # http://localhost:4200
+   ```
+
 Per avviare il backend senza docker-compose e senza `JWT_SECRET`, vedi
 [Avvio con Testcontainers](backend/README.md#avvio-con-testcontainers).
 
@@ -85,12 +95,18 @@ cd backend
 
 Docker deve essere attivo: i test di integrazione usano un PostgreSQL temporaneo.
 
+```bash
+cd frontend
+npm test
+```
+
 ## Documentazione
 
 - [Modello di dominio](docs/domain.md): entità, vincoli, regole e tabella dei permessi
 - [Contratto API](docs/api.yaml): endpoint, schemi, errori (consultabile anche da Swagger UI)
 - [Decisioni di progetto](docs/decisions.md): le scelte fatte dove il dominio non era esplicito
 - [Backend](backend/README.md): configurazione, struttura del codice, migrazioni, test
+- [Frontend](frontend/README.md): workspace, client generato, libreria UI e Storybook
 
 ## Flusso di lavoro
 

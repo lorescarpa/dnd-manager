@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/@openapitools/openapi-generator-cli/config.schema.json",
+  "spaces": 2,
+  "generator-cli": {
+    "version": "7.27.0",
+    "generators": {
+      "dnd-api": {
+        "generatorName": "typescript-angular",
+        "inputSpec": "../docs/api.yaml",
+        "output": "projects/dnd-app/src/app/api",
+        "additionalProperties": {
+          "fileNaming": "kebab-case",
+          "enumPropertyNaming": "original",
+          "supportsES6": true,
+          "useSingleRequestParameter": true,
+          "withHttpResource": true
+        }
+      }
+    }
+  }
+}

@@ -281,3 +281,25 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Metamagia e Sovraccarico**: una sola opzione di metamagia per incantesimo, più Empowered, come
   nell'SRD. Il "livello dell'incantesimo" del costo di Twinned e dei danni di Sovraccarico è il
   livello di lancio (lo slot usato), come nell'uso comune della regola SRD.
+
+## Frontend (2026-12-09)
+
+- **Workspace Angular** con due progetti: l'app `dnd-app` e la libreria `ui` (`@dnd/ui`).
+  L'app importa la libreria dal codice sorgente (alias in `tsconfig.json`), senza build
+  intermedia né pubblicazione su npm.
+- **Libreria `ui`**: solo componenti di presentazione del design system (dati con `input()`,
+  eventi con `output()` o `model()`), senza client API, store o regole di gioco. Ogni componente
+  ha le sue story in Storybook, con il controllo di accessibilità (addon a11y). I componenti si
+  aggiungono quando una schermata li usa, non in anticipo.
+- **Stile**: Tailwind CSS 4, con i token del design system in un CSS della libreria condiviso da
+  app e Storybook. Niente librerie di componenti: per dialoghi e overlay si usano gli elementi
+  nativi (`<dialog>`, Popover API).
+- **Client API**: generato da `api.yaml` con openapi-generator (`typescript-angular`, stessa
+  versione del backend) prima di build, test e avvio. Non si salva in git. Per le GET genera
+  anche gli `httpResource` basati sui signal.
+- **Percorso `/api`**: il frontend chiama l'API sotto `/api`, così i percorsi dell'API
+  (`/characters`, `/campaigns`…) non si confondono con le rotte dell'app. In sviluppo il proxy
+  di `ng serve` toglie il prefisso e inoltra al backend, che resta invariato.
+- **Stato**: SignalStore (`@ngrx/signals`) per lo stato condiviso, signal per quello locale.
+- **Token JWT**: in `sessionStorage`. Resta dopo un ricaricamento e sparisce alla chiusura della
+  scheda; vale comunque 3 ore.
