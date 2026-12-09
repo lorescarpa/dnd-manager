@@ -21,8 +21,9 @@ export const routes: Routes = [
     children: [
       {
         path: '',
-        title: 'D&D Manager',
-        loadComponent: () => import('./features/home/home-page').then((m) => m.HomePage),
+        title: 'I miei personaggi · D&D Manager',
+        loadComponent: () =>
+          import('./features/characters/character-list-page').then((m) => m.CharacterListPage),
       },
     ],
   },

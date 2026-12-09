@@ -51,3 +51,15 @@ export function typeInto(input: HTMLInputElement, value: string): void {
 }
 
 export const UNAUTHORIZED = { status: 401, statusText: 'Unauthorized' };
+
+/** jsdom has no showModal(): open and close by the attribute, with the close event. */
+export function installDialogPolyfill(): void {
+  const prototype = HTMLDialogElement.prototype;
+  prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+}

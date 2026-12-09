@@ -42,7 +42,7 @@ projects/dnd-app/src/app/
 ├── api/        client generato (non in git)
 ├── core/       autenticazione (store, interceptor, guardie) e gestione degli errori HTTP
 ├── layout/     shell delle pagine autenticate
-├── features/   pagine, una cartella per funzionalità (auth, home…), caricate in modo lazy
+├── features/   pagine, una cartella per funzionalità (auth, characters…), caricate in modo lazy
 └── testing/    helper condivisi dai test
 ```
 
