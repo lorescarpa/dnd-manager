@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import it.lorenzoscarpa.dnd.common.error.InvalidField;
 import it.lorenzoscarpa.dnd.srd.CatalogLevelValues;
+import it.lorenzoscarpa.dnd.srd.ClassLevelValue;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -82,7 +84,7 @@ class FeatureUseRulesTest {
 		assertThat(FeatureUseRules.supported(definition("rage"))).isTrue();
 		assertThat(FeatureUseRules.supported(definition("relentless-rage"))).isTrue(); // 422
 		assertThat(FeatureUseRules.supported(definition("fast-movement"))).isTrue(); // 422
-		assertThat(FeatureUseRules.supported(definition("bardic-inspiration-d6"))).isFalse(); // step 5b
+		assertThat(FeatureUseRules.supported(definition("breath-weapon"))).isFalse(); // step 5c
 	}
 
 	// ---------- common rules ----------
@@ -332,6 +334,168 @@ class FeatureUseRulesTest {
 		assertThat(outcome.effect()).isEqualTo(new FeatureUseRules.Effect(null, AbilityKey.WIS, 14, null));
 	}
 
+	// ---------- bard and cleric ----------
+
+	@Test
+	void bardicInspirationCuttingWordsAndPeerlessSkillSpendAUse() {
+		ResourceDefinition inspiration = new ResourceDefinition("BARDIC_INSPIRATION", "Bardic Inspiration", 3,
+				Recharge.LONG_REST);
+		User bard = new User().characterClass(CharacterClass.BARD).level(14).resources(inspiration)
+				.uses("BARDIC_INSPIRATION", 1);
+
+		for (String key : List.of("bardic-inspiration-d10", "cutting-words", "peerless-skill")) {
+			FeatureUseRules.Outcome outcome = use(key, bard.build(), request(key));
+
+			assertThat(outcome.resourceUses()).as(key).isEqualTo(Map.of("BARDIC_INSPIRATION", 2));
+			assertThat(outcome.effect()).as(key).isEqualTo(FeatureUseRules.Effect.NONE);
+		}
+	}
+
+	@Test
+	void turnUndeadShowsTheSpellSaveDc() {
+		// WIS + 3, proficiency + 2 at 2nd level
+		FeatureUseRules.Outcome outcome = use("channel-divinity-turn-undead",
+				new User().characterClass(CharacterClass.CLERIC).level(2).modifier(AbilityKey.WIS, 3)
+						.resources(CHANNEL_DIVINITY).build(),
+				request("channel-divinity-turn-undead"));
+
+		assertThat(outcome.effect()).isEqualTo(new FeatureUseRules.Effect(null, AbilityKey.WIS, 13, null));
+		assertThat(outcome.resourceUses()).isEqualTo(Map.of("CHANNEL_DIVINITY", 1));
+	}
+
+	@ParameterizedTest(name = "HP {0}/40, {1} asked: healed {2}")
+	@CsvSource({ "5, 30, 15", "5, 10, 10", "25, 10, 0" })
+	void preserveLifeHealsTheClericUpToHalfItsMaximum(int hp, int amount, int healed) {
+		FeatureUseRules.Outcome outcome = use("channel-divinity-preserve-life",
+				new User().characterClass(CharacterClass.CLERIC).level(6).hp(hp).maxHp(40).resources(CHANNEL_DIVINITY)
+						.build(),
+				request("channel-divinity-preserve-life").withAmount(amount));
+
+		assertThat(outcome.effect().hpHealed()).isEqualTo(healed);
+		assertThat(outcome.resourceUses()).isEqualTo(Map.of("CHANNEL_DIVINITY", 1));
+	}
+
+	@Test
+	void preserveLifeRestoresAtMostFiveTimesTheLevel() {
+		assertRuleViolation("channel-divinity-preserve-life",
+				new User().characterClass(CharacterClass.CLERIC).level(2).resources(CHANNEL_DIVINITY).build(),
+				request("channel-divinity-preserve-life").withAmount(11),
+				"channel-divinity-preserve-life restores at most 10 hit points: 11 is too many");
+	}
+
+	// ---------- druid ----------
+
+	@Test
+	void wildShapeStartsTheEffect() {
+		ResourceDefinition wildShape = new ResourceDefinition("WILD_SHAPE", "Wild Shape", 2, Recharge.SHORT_REST);
+
+		FeatureUseRules.Outcome outcome = use("wild-shape-cr-1-or-below",
+				new User().characterClass(CharacterClass.DRUID).level(8).resources(wildShape).build(),
+				request("wild-shape-cr-1-or-below"));
+
+		assertThat(outcome.resourceUses()).isEqualTo(Map.of("WILD_SHAPE", 1));
+		assertThat(outcome.startedEffects()).containsExactly("WILD_SHAPE");
+		assertThat(outcome.endsConcentration()).isFalse();
+	}
+
+	@Test
+	void wildShapeAlreadyActive() {
+		assertRuleViolation("wild-shape-cr-1-or-below", new User().level(20).effects("WILD_SHAPE").build(),
+				request("wild-shape-cr-1-or-below"), "WILD_SHAPE is already active");
+	}
+
+	// ---------- sorcerer ----------
+
+	@Test
+	void creatingASlotCostsThePointsOfTheClassTable() {
+		FeatureUseRules.Outcome outcome = use("flexible-casting-creating-spell-slots",
+				sorcerer().uses("SORCERY_POINTS", 2).build(),
+				request("flexible-casting-creating-spell-slots").withSlotLevel(3));
+
+		assertThat(outcome.resourceUses()).isEqualTo(Map.of("SORCERY_POINTS", 7));
+		assertThat(outcome.createdSlotLevel()).isEqualTo(3);
+	}
+
+	@Test
+	void creatingASlotNeedsEnoughPoints() {
+		assertRuleViolation("flexible-casting-creating-spell-slots", sorcerer().uses("SORCERY_POINTS", 6).build(),
+				request("flexible-casting-creating-spell-slots").withSlotLevel(3),
+				"flexible-casting-creating-spell-slots needs 5 SORCERY_POINTS: 4 left");
+	}
+
+	@ParameterizedTest(name = "{0} points spent, slot level {1}: {2} spent after")
+	@CsvSource({ "6, 2, 4", "1, 3, 0" })
+	void convertingASlotRecoversPointsUpToTheMaximum(int spent, int slotLevel, int after) {
+		FeatureUseRules.Outcome outcome = use("flexible-casting-converting-spell-slot",
+				sorcerer().uses("SORCERY_POINTS", spent).slots(4, 3, 3).build(),
+				request("flexible-casting-converting-spell-slot").withSlotLevel(slotLevel));
+
+		assertThat(outcome.resourceUses()).isEqualTo(Map.of("SORCERY_POINTS", after));
+		assertThat(outcome.slotsUsed().get(slotLevel - 1)).isEqualTo(1);
+		assertThat(outcome.createdSlotLevel()).isNull();
+	}
+
+	@Test
+	void elementalAffinityNeedsTheDragonAncestor() {
+		assertRuleViolation("elemental-affinity", sorcerer().build(), request("elemental-affinity"),
+				"elemental-affinity needs a dragon ancestor: choose it in featureChoices (dragon-ancestor)");
+
+		FeatureUseRules.Outcome outcome = use("elemental-affinity",
+				sorcerer().choices(new FeatureChoice("dragon-ancestor", "dragon-ancestor-red---fire-damage")).build(),
+				request("elemental-affinity"));
+
+		assertThat(outcome.resourceUses()).isEqualTo(Map.of("SORCERY_POINTS", 1));
+		assertThat(outcome.startedEffects()).containsExactly("ELEMENTAL_AFFINITY");
+	}
+
+	@Test
+	void draconicPresenceSpendsFivePointsAndEndsTheConcentration() {
+		// CHA + 5, proficiency + 6 at 18th level
+		FeatureUseRules.Outcome outcome = use("draconic-presence",
+				sorcerer().level(18).modifier(AbilityKey.CHA, 5).build(), request("draconic-presence"));
+
+		assertThat(outcome.resourceUses()).isEqualTo(Map.of("SORCERY_POINTS", 5));
+		assertThat(outcome.endsConcentration()).isTrue();
+		assertThat(outcome.effect()).isEqualTo(new FeatureUseRules.Effect(null, AbilityKey.WIS, 19, null));
+	}
+
+	// ---------- warlock ----------
+
+	@Test
+	void eldritchMasterRecoversThePactSlots() {
+		ResourceDefinition master = new ResourceDefinition("ELDRITCH_MASTER", "Eldritch Master", 1, Recharge.LONG_REST);
+
+		FeatureUseRules.Outcome outcome = use("eldritch-master",
+				new User().characterClass(CharacterClass.WARLOCK).level(20).resources(master).build(),
+				request("eldritch-master"));
+
+		assertThat(outcome.pactSlotsRecovered()).isTrue();
+		assertThat(outcome.resourceUses()).isEqualTo(Map.of("ELDRITCH_MASTER", 1));
+	}
+
+	@Test
+	void darkOnesOwnLuckAndHurlThroughHellOnlySpendTheUse() {
+		ResourceDefinition luck = new ResourceDefinition("DARK_ONES_OWN_LUCK", "Dark One's Own Luck", 1,
+				Recharge.SHORT_REST);
+		ResourceDefinition hurl = new ResourceDefinition("HURL_THROUGH_HELL", "Hurl Through Hell", 1,
+				Recharge.LONG_REST);
+		User warlock = new User().characterClass(CharacterClass.WARLOCK).level(14).resources(luck, hurl);
+
+		assertThat(use("dark-ones-own-luck", warlock.build(), request("dark-ones-own-luck")).resourceUses())
+				.isEqualTo(Map.of("DARK_ONES_OWN_LUCK", 1));
+		FeatureUseRules.Outcome hurled = use("hurl-through-hell", warlock.build(), request("hurl-through-hell"));
+		assertThat(hurled.resourceUses()).isEqualTo(Map.of("HURL_THROUGH_HELL", 1));
+		assertThat(hurled.effect()).isEqualTo(FeatureUseRules.Effect.NONE);
+		assertThat(hurled.pactSlotsRecovered()).isFalse();
+	}
+
+	/** 10th level sorcerer: 10 sorcery points; a 3rd level slot costs 5. */
+	private static User sorcerer() {
+		ResourceDefinition points = new ResourceDefinition("SORCERY_POINTS", "Sorcery Points", 10, Recharge.LONG_REST);
+		return new User().characterClass(CharacterClass.SORCERER).subclass(Subclass.DRACONIC).level(10)
+				.resources(points).value(ClassLevelValue.CREATING_SPELL_SLOT_COST_3, 5);
+	}
+
 	// ---------- helpers ----------
 
 	private static List<InvalidField> check(String key, Subclass subclass, Request request) {
@@ -403,6 +567,8 @@ class FeatureUseRulesTest {
 		private List<ResourceDefinition> resources = List.of();
 		private final Map<String, Integer> uses = new java.util.HashMap<>();
 		private Set<String> effects = Set.of();
+		private Set<FeatureChoice> choices = Set.of();
+		private final Map<ClassLevelValue, OptionalInt> values = new EnumMap<>(ClassLevelValue.class);
 		private final List<Integer> maxSlots = new ArrayList<>(Collections.nCopies(9, 0));
 		private final List<Integer> slotsUsed = new ArrayList<>(Collections.nCopies(9, 0));
 
@@ -466,6 +632,16 @@ class FeatureUseRulesTest {
 			return this;
 		}
 
+		User choices(FeatureChoice... newChoices) {
+			choices = Set.of(newChoices);
+			return this;
+		}
+
+		User value(ClassLevelValue key, int value) {
+			values.put(key, OptionalInt.of(value));
+			return this;
+		}
+
 		User slots(int... values) {
 			for (int i = 0; i < values.length; i++) {
 				maxSlots.set(i, values[i]);
@@ -481,8 +657,8 @@ class FeatureUseRulesTest {
 		}
 
 		FeatureUseRules.User build() {
-			FeatureRules.Owner owner = new FeatureRules.Owner(characterClass, subclass, level, modifiers::get, Set.of(),
-					new CatalogLevelValues(Map.of(), Map.of()), null);
+			FeatureRules.Owner owner = new FeatureRules.Owner(characterClass, subclass, level, modifiers::get, choices,
+					new CatalogLevelValues(values, Map.of()), null);
 			return new FeatureUseRules.User(owner, new VitalState(hp, 0, 0, 0, dead), conditions, maxHp, resources,
 					Map.copyOf(uses), effects, List.copyOf(maxSlots), List.copyOf(slotsUsed));
 		}

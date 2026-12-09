@@ -1,6 +1,7 @@
 package it.lorenzoscarpa.dnd.character;
 
 import it.lorenzoscarpa.dnd.common.error.InvalidField;
+import it.lorenzoscarpa.dnd.srd.ClassLevelValue;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -29,6 +30,8 @@ final class FeatureUseRules {
 	static final Die DIVINE_SMITE_DIE = Die.D8;
 	/** Sorcerer, Flexible Casting: slots up to 5th level can be created. */
 	static final int MAX_CREATED_SLOT_LEVEL = 5;
+	/** Life Domain, Preserve Life: 5 × cleric level hit points; the cleric only up to half its maximum. */
+	static final int PRESERVE_LIFE_PER_LEVEL = 5;
 	/** Monk, Stillness of Mind: ends these conditions. */
 	static final Set<Condition> STILLNESS_OF_MIND = EnumSet.of(Condition.CHARMED, Condition.FRIGHTENED);
 
@@ -78,7 +81,12 @@ final class FeatureUseRules {
 			"flurry-of-blows", "patient-defense", "step-of-the-wind", "deflect-missiles", "stunning-strike",
 			"wholeness-of-body", "stillness-of-mind", "diamond-soul", "quivering-palm", "empty-body", "stroke-of-luck",
 			"divine-sense", "lay-on-hands", "divine-smite", "channel-divinity-sacred-weapon",
-			"channel-divinity-turn-the-unholy", "cleansing-touch", "holy-nimbus", "primeval-awareness");
+			"channel-divinity-turn-the-unholy", "cleansing-touch", "holy-nimbus", "primeval-awareness",
+			// casters
+			"bardic-inspiration", "cutting-words", "peerless-skill", "channel-divinity-turn-undead",
+			"channel-divinity-preserve-life", "wild-shape", "flexible-casting-creating-spell-slots",
+			"flexible-casting-converting-spell-slot", "elemental-affinity", "draconic-presence", "dark-ones-own-luck",
+			"hurl-through-hell", "eldritch-master");
 
 	private static final Set<ActionCost> NEEDS_CONSCIOUS = EnumSet.of(ActionCost.ACTION, ActionCost.BONUS_ACTION,
 			ActionCost.REACTION);
@@ -120,9 +128,12 @@ final class FeatureUseRules {
 	 * @param startedEffects    the effects to start
 	 * @param removedConditions the conditions to remove
 	 * @param state             the vital state after the use (healing)
+	 * @param createdSlotLevel  the level of the spell slot created (extraSpellSlots); null without
+	 * @param pactSlotsRecovered the pact slots used go back to 0
 	 */
 	record Outcome(Map<String, Integer> resourceUses, List<Integer> slotsUsed, Set<String> startedEffects,
-			Set<Condition> removedConditions, VitalState state, boolean endsConcentration, Effect effect) {
+			Set<Condition> removedConditions, VitalState state, boolean endsConcentration, Integer createdSlotLevel,
+			boolean pactSlotsRecovered, Effect effect) {
 	}
 
 	// ---------- request ----------
@@ -192,7 +203,7 @@ final class FeatureUseRules {
 
 		Change change = new Change(user);
 		String id = definition.id();
-		change.spendResource(definition, id.equals("lay-on-hands") ? request.amount() : definition.resourceCost());
+		change.spendResource(definition, resourceCost(definition, user, request));
 		if (definition.slot() == FeatureDefinition.Slot.SPELL) {
 			change.spendSlot(request.slotLevel());
 		}
@@ -223,11 +234,54 @@ final class FeatureUseRules {
 				change.damage = new SpellCastRules.Damage(new SpellCastRules.Dice(dice, DIVINE_SMITE_DIE, 0),
 						DamageType.RADIANT);
 			}
+			case "channel-divinity-turn-undead", "draconic-presence" -> {
+				change.save(AbilityKey.WIS, saveDc(id, user));
+				change.endsConcentration = id.equals("draconic-presence");
+			}
+			case "channel-divinity-preserve-life" -> {
+				int max = PRESERVE_LIFE_PER_LEVEL * level;
+				if (request.amount() > max) {
+					throw new RuleViolationException("%s restores at most %d hit points: %d is too many"
+							.formatted(definition.key(), max, request.amount()));
+				}
+				int upToHalf = Math.max(0, user.effectiveMaxHp() / 2 - user.state().currentHp());
+				change.heal(Math.min(request.amount(), upToHalf));
+			}
+			case "wild-shape" -> change.start(FeatureDefinitions.WILD_SHAPE);
+			case "flexible-casting-creating-spell-slots" -> change.createdSlotLevel = request.slotLevel();
+			case "flexible-casting-converting-spell-slot" -> change.recover("SORCERY_POINTS", request.slotLevel());
+			case "elemental-affinity" -> {
+				if (PassiveEffects.dragonAncestorDamageType(user.owner().featureChoices()).isEmpty()) {
+					throw new RuleViolationException(
+							"elemental-affinity needs a dragon ancestor: choose it in featureChoices (dragon-ancestor)");
+				}
+				change.start(PassiveEffects.ELEMENTAL_AFFINITY);
+			}
+			case "eldritch-master" -> change.pactSlotsRecovered = true;
 			default -> {
 				// only the resource or the slot: the effects on the turn are up to the frontend
 			}
 		}
 		return change.outcome();
+	}
+
+	/**
+	 * Lay on Hands spends the points asked; creating a spell slot costs the sorcery points of the
+	 * class table for that level; the others their fixed cost.
+	 */
+	private static int resourceCost(FeatureDefinition definition, User user, Request request) {
+		return switch (definition.id()) {
+			case "lay-on-hands" -> request.amount();
+			case "flexible-casting-creating-spell-slots" -> {
+				ClassLevelValue cost = ClassLevelValue.valueOf("CREATING_SPELL_SLOT_COST_" + request.slotLevel());
+				int points = user.owner().values().classValue(cost).orElse(0);
+				if (points == 0) {
+					throw new IllegalStateException("No cost for a level " + request.slotLevel() + " spell slot");
+				}
+				yield points;
+			}
+			default -> definition.resourceCost();
+		};
 	}
 
 	private static String usedElsewhere(FeatureDefinition definition) {
@@ -263,6 +317,8 @@ final class FeatureUseRules {
 		private final Set<Condition> removedConditions = EnumSet.noneOf(Condition.class);
 		private VitalState state;
 		private boolean endsConcentration;
+		private Integer createdSlotLevel;
+		private boolean pactSlotsRecovered;
 		private SpellCastRules.Damage damage;
 		private AbilityKey saveAbility;
 		private Integer saveDc;
@@ -312,6 +368,12 @@ final class FeatureUseRules {
 			slotsUsed = SpellSlotRules.spend(user.slotsUsed(), level);
 		}
 
+		/** Uses spent go back by the amount, down to 0 (the points above the maximum are lost). */
+		void recover(String resourceKey, int amount) {
+			int used = resourceUses.getOrDefault(resourceKey, user.resourceUses().getOrDefault(resourceKey, 0));
+			resourceUses.put(resourceKey, Math.max(0, used - amount));
+		}
+
 		void start(String effect) {
 			startedEffects.add(effect);
 		}
@@ -332,7 +394,7 @@ final class FeatureUseRules {
 			Effect effect = damage == null && saveAbility == null && hpHealed == null ? Effect.NONE
 					: new Effect(damage, saveAbility, saveDc, hpHealed);
 			return new Outcome(Map.copyOf(resourceUses), slotsUsed, Set.copyOf(startedEffects),
-					Set.copyOf(removedConditions), state, endsConcentration, effect);
+					Set.copyOf(removedConditions), state, endsConcentration, createdSlotLevel, pactSlotsRecovered, effect);
 		}
 	}
 }

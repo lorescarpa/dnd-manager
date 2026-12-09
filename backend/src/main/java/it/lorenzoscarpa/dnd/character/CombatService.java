@@ -284,7 +284,7 @@ public class CombatService {
 			throw new InvalidCharacterException(errors);
 		}
 		if (!FeatureUseRules.supported(definition)) {
-			// until the features of the casters and of the races are implemented (steps 5b and 5c)
+			// until the features of the races are implemented (step 5c)
 			throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
 					request.getFeature() + " cannot be used yet");
 		}
@@ -297,6 +297,14 @@ public class CombatService {
 				character.getSpellSlotsUsed()), useRequest);
 		outcome.resourceUses().forEach(character::setResourceUsed);
 		character.setSpellSlotsUsed(outcome.slotsUsed());
+		if (outcome.createdSlotLevel() != null) {
+			List<Integer> extra = new ArrayList<>(character.getExtraSpellSlots());
+			extra.set(outcome.createdSlotLevel() - 1, extra.get(outcome.createdSlotLevel() - 1) + 1);
+			character.setExtraSpellSlots(extra);
+		}
+		if (outcome.pactSlotsRecovered()) {
+			character.setPactSlotsUsed(0);
+		}
 		outcome.startedEffects().forEach(character::startEffect);
 		outcome.removedConditions().forEach(character::removeCondition);
 		character.applyVitalState(outcome.state());

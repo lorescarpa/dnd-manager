@@ -210,15 +210,55 @@ class FeatureUseServiceTest {
 				.satisfies(pool -> assertThat(pool.getUsed()).isEqualTo(10));
 	}
 
+	// ---------- sorcerer and warlock ----------
+
+	@Test
+	void aCreatedSlotIsSavedAmongTheExtraSlots() {
+		UUID id = create(sorcerer());
+
+		CharacterSheet sheet = combatService.useFeature(id,
+				new FeatureUseRequest("flexible-casting-creating-spell-slots").slotLevel(2), owner).getCharacter();
+
+		// 5th level: 3 slots of 2nd level, + 1 created for 3 points
+		assertThat(sheet.getSpellSlots()).contains(new SpellSlotLevel(2, 4, 0));
+		assertThat(sorceryPointsSpent(sheet)).isEqualTo(3);
+	}
+
+	@Test
+	void aConvertedSlotGivesBackThePoints() {
+		UUID id = create(sorcerer());
+		combatService.useFeature(id, new FeatureUseRequest("flexible-casting-creating-spell-slots").slotLevel(3),
+				owner); // 5 points
+
+		CharacterSheet sheet = combatService.useFeature(id,
+				new FeatureUseRequest("flexible-casting-converting-spell-slot").slotLevel(2), owner).getCharacter();
+
+		assertThat(sorceryPointsSpent(sheet)).isEqualTo(3);
+		assertThat(sheet.getSpellSlots()).contains(new SpellSlotLevel(2, 3, 1));
+	}
+
+	@Test
+	void eldritchMasterRecoversThePactSlots() {
+		UUID id = create(new CharacterCreateRequest("Vex", Race.HUMAN, CharacterClass.WARLOCK, Alignment.NEUTRAL,
+				new AbilityScores(8, 14, 14, 10, 10, 20), 12, 120).level(20));
+		jdbc.update("update characters set pact_slots_used = 4 where id = ?", id);
+
+		CharacterSheet sheet = combatService.useFeature(id, new FeatureUseRequest("eldritch-master"), owner)
+				.getCharacter();
+
+		assertThat(sheet.getPactMagic().getUsed()).isZero();
+	}
+
 	// ---------- not yet ----------
 
 	@Test
-	void theFeaturesOfTheCastersComeLater() {
-		UUID id = create(new CharacterCreateRequest("Lyra", Race.HUMAN, CharacterClass.BARD, Alignment.NEUTRAL,
-				new AbilityScores(8, 14, 12, 10, 10, 16), 12, 10));
+	void theFeaturesOfTheRacesComeLater() {
+		UUID id = create(new CharacterCreateRequest("Rhok", Race.DRAGONBORN, CharacterClass.FIGHTER, Alignment.NEUTRAL,
+				new AbilityScores(16, 10, 14, 8, 10, 12), 16, 12)
+				.draconicAncestry(it.lorenzoscarpa.dnd.api.model.DraconicAncestry.RED));
 
 		assertThatExceptionOfType(ResponseStatusException.class)
-				.isThrownBy(() -> combatService.useFeature(id, new FeatureUseRequest("bardic-inspiration-d6"), owner))
+				.isThrownBy(() -> combatService.useFeature(id, new FeatureUseRequest("breath-weapon"), owner))
 				.satisfies(exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_IMPLEMENTED));
 	}
 
@@ -226,6 +266,22 @@ class FeatureUseServiceTest {
 
 	private UUID create(CharacterCreateRequest request) {
 		return characterService.create(request, owner).getId();
+	}
+
+	/** 5th level, CHA 16: 5 sorcery points. */
+	private static CharacterCreateRequest sorcerer() {
+		return new CharacterCreateRequest("Zia", Race.HUMAN, CharacterClass.SORCERER, Alignment.NEUTRAL,
+				new AbilityScores(8, 14, 14, 10, 10, 16), 12, 32)
+				.subclass(Subclass.DRACONIC)
+				.level(5);
+	}
+
+	private static int sorceryPointsSpent(CharacterSheet sheet) {
+		return sheet.getResources().stream()
+				.filter(resource -> resource.getKey().equals("SORCERY_POINTS"))
+				.findFirst()
+				.orElseThrow()
+				.getUsed();
 	}
 
 	private static CharacterCreateRequest barbarian() {
