@@ -1,0 +1,22 @@
+import { Component, input } from '@angular/core';
+
+/** Centered frame of the login and registration pages. */
+@Component({
+  selector: 'dnd-auth-card',
+  host: { class: 'flex min-h-dvh items-center justify-center px-4 py-10' },
+  template: `
+    <main class="w-full max-w-sm">
+      <p class="mb-6 text-center font-heading text-xl tracking-wide text-primary-soft">
+        D&amp;D Manager
+      </p>
+      <div class="rounded-lg border border-divider bg-surface p-6">
+        <h1 class="mb-5 text-2xl">{{ heading() }}</h1>
+        <ng-content />
+      </div>
+      <ng-content select="[authFooter]" />
+    </main>
+  `,
+})
+export class AuthCard {
+  readonly heading = input.required<string>();
+}

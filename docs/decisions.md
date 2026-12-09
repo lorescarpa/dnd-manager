@@ -281,3 +281,35 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Metamagia e Sovraccarico**: una sola opzione di metamagia per incantesimo, più Empowered, come
   nell'SRD. Il "livello dell'incantesimo" del costo di Twinned e dei danni di Sovraccarico è il
   livello di lancio (lo slot usato), come nell'uso comune della regola SRD.
+
+## Frontend (2026-12-09)
+
+- **Workspace Angular** con due progetti: l'app `dnd-app` e la libreria `ui` (`@dnd/ui`).
+  L'app importa la libreria dal codice sorgente (alias in `tsconfig.json`), senza build
+  intermedia né pubblicazione su npm.
+- **Libreria `ui`**: solo componenti di presentazione del design system (dati con `input()`,
+  eventi con `output()` o `model()`), senza client API, store o regole di gioco. Ogni componente
+  ha le sue story in Storybook, con il controllo di accessibilità (addon a11y). I componenti si
+  aggiungono quando una schermata li usa, non in anticipo.
+- **Stile**: Tailwind CSS 4, con i token del design system in un CSS della libreria condiviso da
+  app e Storybook. Niente librerie di componenti: per dialoghi e overlay si usano gli elementi
+  nativi (`<dialog>`, Popover API).
+- **Design system**: solo tema scuro, palette pastello attorno al teal `#0A7988`, titoli in
+  Cinzel e testo in Source Sans 3. I font sono nel progetto (fontsource), senza richieste a
+  servizi esterni. Riferimento: `frontend/design-system/MASTER.md`.
+- **Client API**: generato da `api.yaml` con openapi-generator (`typescript-angular`, stessa
+  versione del backend) prima di build, test e avvio. Non si salva in git. Per le GET genera
+  anche gli `httpResource` basati sui signal.
+- **Percorso `/api`**: il frontend chiama l'API sotto `/api`, così i percorsi dell'API
+  (`/characters`, `/campaigns`…) non si confondono con le rotte dell'app. In sviluppo il proxy
+  di `ng serve` toglie il prefisso e inoltra al backend, che resta invariato.
+- **Stato**: SignalStore (`@ngrx/signals`) per lo stato condiviso, signal per quello locale.
+- **Token JWT**: in `sessionStorage`. Resta dopo un ricaricamento e sparisce alla chiusura della
+  scheda; vale comunque 3 ore. L'interceptor lo aggiunge solo alle richieste sotto `/api`; un
+  `401` su una richiesta con il token chiude la sessione e riporta al login.
+- **Registrazione**: la risposta non contiene il token, quindi il frontend accede subito con le
+  stesse credenziali. Dopo il login si torna alla pagina richiesta (`returnUrl`), solo se è un
+  percorso dell'app.
+- **Errori dell'API**: i messaggi (in inglese) non si mostrano all'utente; il frontend li
+  traduce in base allo stato (es. `401` al login, `409` email già registrata) e ai campi indicati
+  in `errors[].field`.

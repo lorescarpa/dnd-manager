@@ -1,0 +1,68 @@
+import { ColorItem, ColorPalette, Meta, Typeset } from '@storybook/addon-docs/blocks';
+
+<Meta title="Design system/Token" />
+
+# Token del design system
+
+Definiti in `@theme` di `src/styles.css`, si usano solo come classi Tailwind semantiche
+(`bg-surface`, `text-fg-muted`, `bg-primary`…): la palette predefinita di Tailwind è disattivata.
+Le scelte e i rapporti di contrasto sono in `frontend/design-system/MASTER.md`.
+
+## Colori
+
+<ColorPalette>
+  <ColorItem
+    title="Superfici"
+    subtitle="canvas · surface · surface-muted"
+    colors={{ canvas: '#151B20', surface: '#1D262C', 'surface-muted': '#253139' }}
+  />
+  <ColorItem
+    title="Testo"
+    subtitle="fg 12,8:1 · fg-muted 7,2:1 su surface"
+    colors={{ fg: '#E4ECEE', 'fg-muted': '#A3B5BB' }}
+  />
+  <ColorItem
+    title="Primary"
+    subtitle="testo bianco 5,1:1 · primary-soft per link e valori"
+    colors={{ primary: '#0A7988', 'primary-hover': '#086975', 'primary-soft': '#8FD3D9' }}
+  />
+  <ColorItem
+    title="Accent"
+    subtitle="testo on-accent 9,5:1"
+    colors={{ accent: '#F2C394', 'accent-hover': '#E8B07A' }}
+  />
+  <ColorItem
+    title="Danger"
+    subtitle="testo bianco 5,1:1 · danger-soft per i testi di errore"
+    colors={{ danger: '#B84A55', 'danger-hover': '#A8434D', 'danger-soft': '#F2A7AE' }}
+  />
+  <ColorItem
+    title="Stati"
+    subtitle="testo su surface: tutti oltre 8:1"
+    colors={{ success: '#A8D5B5', warning: '#EED49A', info: '#A7C4EC', magic: '#C8B6EE' }}
+  />
+  <ColorItem
+    title="Linee e focus"
+    subtitle="input-border 3,9:1 · ring 9,1:1"
+    colors={{ 'input-border': '#7A8E97', ring: '#8FD3D9', divider: 'rgba(255,255,255,0.07)' }}
+  />
+</ColorPalette>
+
+## Tipografia
+
+Titoli ed etichette in **Cinzel**:
+
+<Typeset
+  fontFamily="Cinzel"
+  fontWeight={600}
+  fontSizes={[28, 20, 15]}
+  sampleText="Thorin Barbaferrea"
+/>
+
+Testo in **Source Sans 3**, 16px con interlinea 1,5; per i numeri in colonna si usa `tabular-nums`:
+
+<Typeset
+  fontFamily="Source Sans 3 Variable"
+  fontSizes={[16, 14, 13]}
+  sampleText="PF 34 / 44 · CA 16 · Velocità 9 m"
+/>

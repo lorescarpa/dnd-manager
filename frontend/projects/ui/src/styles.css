@@ -1,0 +1,60 @@
+/*
+ * Tailwind and the design system tokens, shared by dnd-app and Storybook.
+ * The palette and the contrast ratios are documented in frontend/design-system/MASTER.md.
+ */
+@import '@fontsource/cinzel/600.css';
+@import '@fontsource-variable/source-sans-3/index.css';
+@import 'tailwindcss';
+
+@theme {
+  /* Only the semantic colors of the design system: no default Tailwind palette. */
+  --color-*: initial;
+
+  --color-canvas: #151b20;
+  --color-surface: #1d262c;
+  --color-surface-muted: #253139;
+  --color-fg: #e4ecee;
+  --color-fg-muted: #a3b5bb;
+
+  --color-primary: #0a7988;
+  --color-primary-hover: #086975;
+  --color-on-primary: #ffffff;
+  --color-primary-soft: #8fd3d9;
+
+  --color-accent: #f2c394;
+  --color-accent-hover: #e8b07a;
+  --color-on-accent: #1d262c;
+
+  --color-danger: #b84a55;
+  --color-danger-hover: #a8434d;
+  --color-on-danger: #ffffff;
+  --color-danger-soft: #f2a7ae;
+
+  --color-success-soft: #a8d5b5;
+  --color-warning-soft: #eed49a;
+  --color-info-soft: #a7c4ec;
+  --color-magic-soft: #c8b6ee;
+
+  --color-ring: #8fd3d9;
+  --color-divider: rgb(255 255 255 / 0.07);
+  --color-input-border: #7a8e97;
+
+  --font-sans: 'Source Sans 3 Variable', system-ui, sans-serif;
+  --font-heading: 'Cinzel', Georgia, serif;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-fg antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-heading font-semibold tracking-wide;
+  }
+}
