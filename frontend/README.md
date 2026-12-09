@@ -35,6 +35,17 @@ con `typescript-angular` (configurazione in `openapitools.json`). Non si salva i
 L'app chiama l'API sotto `/api`. In sviluppo `projects/dnd-app/proxy.conf.json` inoltra quelle
 richieste a `http://localhost:8080` togliendo il prefisso.
 
+## Struttura dell'app
+
+```
+projects/dnd-app/src/app/
+├── api/        client generato (non in git)
+├── core/       autenticazione (store, interceptor, guardie) e gestione degli errori HTTP
+├── layout/     shell delle pagine autenticate
+├── features/   pagine, una cartella per funzionalità (auth, home…), caricate in modo lazy
+└── testing/    helper condivisi dai test
+```
+
 ## Libreria UI
 
 - Solo componenti di presentazione: niente client API, store o regole di gioco.

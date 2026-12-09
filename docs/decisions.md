@@ -305,4 +305,11 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   di `ng serve` toglie il prefisso e inoltra al backend, che resta invariato.
 - **Stato**: SignalStore (`@ngrx/signals`) per lo stato condiviso, signal per quello locale.
 - **Token JWT**: in `sessionStorage`. Resta dopo un ricaricamento e sparisce alla chiusura della
-  scheda; vale comunque 3 ore.
+  scheda; vale comunque 3 ore. L'interceptor lo aggiunge solo alle richieste sotto `/api`; un
+  `401` su una richiesta con il token chiude la sessione e riporta al login.
+- **Registrazione**: la risposta non contiene il token, quindi il frontend accede subito con le
+  stesse credenziali. Dopo il login si torna alla pagina richiesta (`returnUrl`), solo se è un
+  percorso dell'app.
+- **Errori dell'API**: i messaggi (in inglese) non si mostrano all'utente; il frontend li
+  traduce in base allo stato (es. `401` al login, `409` email già registrata) e ai campi indicati
+  in `errors[].field`.
