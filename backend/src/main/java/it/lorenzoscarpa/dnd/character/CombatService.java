@@ -311,35 +311,46 @@ public class CombatService {
 	@Transactional
 	public CharacterSheet shortRest(UUID characterId, ShortRestRequest request, UUID userId) {
 		return change(characterId, userId, character -> {
+			List<FeatureRestRules.SlotRecovery> slots = request.getSlotRecovery() == null ? List.of()
+					: request.getSlotRecovery().stream()
+							.map(slot -> new FeatureRestRules.SlotRecovery(slot.getLevel(), slot.getCount()))
+							.toList();
 			List<InvalidField> errors = new ArrayList<>(
 					RestRules.checkHitDiceRolls(request.getHitDiceRolls(), character.getCharacterClass().hitDie()));
-			if (request.getSlotRecovery() != null && !request.getSlotRecovery().isEmpty()) {
-				// Once per long rest: the use is tracked from the automated features on (docs/decisions.md).
-				errors.add(new InvalidField("slotRecovery",
-						"is not available yet: its use comes with the automated features; must be empty"));
-			}
-			if (request.getSongOfRestRoll() != null) {
-				errors.add(notAvailableYet("songOfRestRoll"));
-			}
-			if (request.getFiendishResilience() != null) {
-				errors.add(notAvailableYet("fiendishResilience"));
-			}
+			errors.addAll(FeatureRestRules.checkRequest(request.getHitDiceRolls(), request.getSongOfRestRoll(), slots));
 			if (!errors.isEmpty()) {
 				errors.sort(Comparator.comparing(InvalidField::field));
 				throw new InvalidCharacterException(errors);
 			}
+			// every rule first (422), then the changes
+			CharacterFeatureData featureData = featureDataLoader.load(character);
 			RestRules.ShortRestOutcome outcome = RestRules.shortRest(character.vitalState(),
 					character.getHitDiceSpent(), character.getLevel(), request.getHitDiceRolls(),
 					CharacterRules.abilityModifier(character.getAbilityScores().score(AbilityKey.CON)),
 					effectiveMaxHp(character));
-			character.applyVitalState(outcome.state());
+			Optional<FeatureRestRules.Recovery> recovery = FeatureRestRules.recoverSlots(slots, character.getLevel(),
+					featureData.resources(), character.getResourceUses(), character.getSpellSlotsUsed());
+			String resilience = fiendishResilience(request.getFiendishResilience(), featureData);
+
+			VitalState state = outcome.state();
+			if (request.getSongOfRestRoll() != null) { // at least one hit die spent (checkRequest)
+				state = CombatRules.heal(state, request.getSongOfRestRoll(), effectiveMaxHp(character));
+			}
+			character.applyVitalState(state);
 			character.setHitDiceSpent(outcome.hitDiceSpent());
 			character.setPactSlotsUsed(0);
-			Set<String> shortRest = featureDataLoader.load(character).resources().stream()
+			Set<String> shortRest = featureData.resources().stream()
 					.filter(resource -> resource.recharge() == Recharge.SHORT_REST)
 					.map(ResourceDefinition::key)
 					.collect(Collectors.toSet());
 			character.rechargeResources(shortRest::contains);
+			FeatureRestRules.sorcerousRestoration(featureData.featureIds(), character.getResourceUses())
+					.ifPresent(used -> character.setResourceUsed(FeatureRestRules.SORCERY_POINTS, used));
+			recovery.ifPresent(slotRecovery -> {
+				character.setSpellSlotsUsed(slotRecovery.slotsUsed());
+				character.setResourceUsed(slotRecovery.resource(), slotRecovery.used());
+			});
+			chooseFiendishResilience(character, resilience);
 			if (character.rechargeCustomFeatures(EnumSet.of(Recharge.SHORT_REST))) {
 				character.touch();
 			}
@@ -359,11 +370,10 @@ public class CombatService {
 	@Transactional
 	public CharacterSheet longRest(UUID characterId, LongRestRequest request, UUID userId) {
 		return change(characterId, userId, character -> {
-			if (request != null && request.getFiendishResilience() != null) {
-				throw new InvalidCharacterException(List.of(notAvailableYet("fiendishResilience")));
-			}
-			// Frenzy: the + 1 of the end of Rage comes before the - 1 of the rest, and can kill
 			RestRules.requireLongRest(character.vitalState());
+			String resilience = fiendishResilience(request == null ? null : request.getFiendishResilience(),
+					featureDataLoader.load(character));
+			// Frenzy: the + 1 of the end of Rage comes before the - 1 of the rest, and can kill
 			endEffects(character, FeatureCombatRules.endedByLongRest(character.getActiveEffects()));
 			if (character.isDead()) {
 				return character;
@@ -378,6 +388,7 @@ public class CombatService {
 			character.setPactSlotsUsed(0);
 			character.endConcentration();
 			character.rechargeResources(key -> true);
+			chooseFiendishResilience(character, resilience);
 			if (character.rechargeCustomFeatures(EnumSet.of(Recharge.SHORT_REST, Recharge.LONG_REST))) {
 				character.touch();
 			}
@@ -436,6 +447,21 @@ public class CombatService {
 		}
 		CharacterEntity saved = characterRepository.saveAndFlush(character);
 		return CharacterMapper.toSheet(saved, spellDataLoader.load(saved), featureDataLoader.load(saved));
+	}
+
+	/** The Fiendish Resilience effect chosen in a rest; null if none is chosen. 422 without the feature. */
+	private static String fiendishResilience(it.lorenzoscarpa.dnd.api.model.DamageType type,
+			CharacterFeatureData featureData) {
+		return type == null ? null
+				: FeatureRestRules.fiendishResilience(DamageType.valueOf(type.name()), featureData.featureIds());
+	}
+
+	/** Replaces the Fiendish Resilience effect with the chosen one; nothing if none is chosen. */
+	private static void chooseFiendishResilience(CharacterEntity character, String effect) {
+		if (effect != null) {
+			FeatureRestRules.fiendishResilienceEffects(character.getActiveEffects()).forEach(character::endEffect);
+			character.startEffect(effect);
+		}
 	}
 
 	/** Ends the effects; with Rage and Frenzy, one more level of exhaustion (at 6 the character dies). */

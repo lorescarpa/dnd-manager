@@ -176,38 +176,41 @@ class RestServiceTest {
 	}
 
 	@Test
-	void slotRecoveryIsRejectedUntilItsUseIsTracked() {
+	void slotRecoveryWithoutTheFeatureIsRejected() {
 		ShortRestRequest request = new ShortRestRequest(List.of()).slotRecovery(List.of(new SlotRecovery(1, 1)));
 
-		assertThatExceptionOfType(InvalidCharacterException.class)
+		assertThatExceptionOfType(RuleViolationException.class)
 				.isThrownBy(() -> combatService.shortRest(id, request, owner))
-				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
-						new InvalidField("slotRecovery",
-								"is not available yet: its use comes with the automated features; must be empty")));
-	}
-
-	@Test
-	void songOfRestAndFiendishResilienceAreRejectedSortedByField() {
-		ShortRestRequest request = new ShortRestRequest(List.of(3)).songOfRestRoll(4)
-				.fiendishResilience(DamageType.FIRE).slotRecovery(List.of(new SlotRecovery(1, 1)));
-
-		assertThatExceptionOfType(InvalidCharacterException.class)
-				.isThrownBy(() -> combatService.shortRest(id, request, owner))
-				.satisfies(e -> assertThat(e.getErrors()).extracting(InvalidField::field)
-						.containsExactly("fiendishResilience", "slotRecovery", "songOfRestRoll"));
+				.withMessage("The character has no arcane-recovery or natural-recovery: it cannot recover spell slots");
 		assertThat(characterService.get(id, owner).getVersion()).isZero();
 	}
 
 	@Test
-	void longRestWithFiendishResilienceIsRejected() {
+	void songOfRestWithoutHitDiceAndRepeatedLevelsAreRejectedSortedByField() {
+		ShortRestRequest request = new ShortRestRequest(List.of()).songOfRestRoll(4)
+				.slotRecovery(List.of(new SlotRecovery(1, 1), new SlotRecovery(1, 1)));
+
+		assertThatExceptionOfType(InvalidCharacterException.class)
+				.isThrownBy(() -> combatService.shortRest(id, request, owner))
+				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
+						new InvalidField("slotRecovery", "has level 1 more than once"),
+						new InvalidField("songOfRestRoll", "requires at least one hit die spent")));
+		assertThat(characterService.get(id, owner).getVersion()).isZero();
+	}
+
+	@Test
+	void fiendishResilienceWithoutTheFeatureIsRejected() {
 		damage(5);
 		int version = characterService.get(id, owner).getVersion();
 
-		assertThatExceptionOfType(InvalidCharacterException.class)
+		assertThatExceptionOfType(RuleViolationException.class)
 				.isThrownBy(() -> combatService.longRest(id, new LongRestRequest().fiendishResilience(DamageType.FIRE),
 						owner))
-				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
-						new InvalidField("fiendishResilience", "is not available yet: it comes with the automated features; must be absent")));
+				.withMessage("The character has no fiendish-resilience");
+		assertThatExceptionOfType(RuleViolationException.class)
+				.isThrownBy(() -> combatService.shortRest(id,
+						new ShortRestRequest(List.of()).fiendishResilience(DamageType.FIRE), owner))
+				.withMessage("The character has no fiendish-resilience");
 		assertThat(characterService.get(id, owner).getVersion()).isEqualTo(version);
 	}
 
