@@ -39,6 +39,7 @@ richieste a `http://localhost:8080` togliendo il prefisso.
 
 - Solo componenti di presentazione: niente client API, store o regole di gioco.
 - Tailwind CSS 4 e i token del design system sono in `projects/ui/src/styles.css`, importato
-  sia dall'app sia da Storybook.
+  sia dall'app sia da Storybook. Colori, tipografia e regole sono descritti in
+  [design-system/MASTER.md](design-system/MASTER.md).
 - Ogni componente ha le sue story (`*.stories.ts`) accanto al codice; il pannello a11y di
   Storybook segnala i problemi di accessibilità.

@@ -1,4 +1,6 @@
 /*
- * Public API of @dnd/ui: the design system components, exported as they are added.
+ * Public API of @dnd/ui: the design system components.
  */
-export {};
+export * from './lib/alert/alert';
+export * from './lib/button/button';
+export * from './lib/text-field/text-field';

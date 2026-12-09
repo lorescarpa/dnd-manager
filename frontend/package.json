@@ -10,7 +10,7 @@
     "build": "ng build dnd-app",
     "watch": "ng build dnd-app --watch --configuration development",
     "pretest": "npm run generate:api",
-    "test": "ng test dnd-app",
+    "test": "ng test",
     "storybook": "ng run ui:storybook",
     "build-storybook": "ng run ui:build-storybook"
   },
@@ -23,6 +23,8 @@
     "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
+    "@fontsource-variable/source-sans-3": "^5.3.2",
+    "@fontsource/cinzel": "^5.3.1",
     "@ngrx/signals": "~22.0.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"

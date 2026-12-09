@@ -294,6 +294,9 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Stile**: Tailwind CSS 4, con i token del design system in un CSS della libreria condiviso da
   app e Storybook. Niente librerie di componenti: per dialoghi e overlay si usano gli elementi
   nativi (`<dialog>`, Popover API).
+- **Design system**: solo tema scuro, palette pastello attorno al teal `#0A7988`, titoli in
+  Cinzel e testo in Source Sans 3. I font sono nel progetto (fontsource), senza richieste a
+  servizi esterni. Riferimento: `frontend/design-system/MASTER.md`.
 - **Client API**: generato da `api.yaml` con openapi-generator (`typescript-angular`, stessa
   versione del backend) prima di build, test e avvio. Non si salva in git. Per le GET genera
   anche gli `httpResource` basati sui signal.
