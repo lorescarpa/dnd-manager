@@ -1,8 +1,10 @@
 import { Component, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 /** Centered frame of the login and registration pages. */
 @Component({
   selector: 'dnd-auth-card',
+  imports: [RouterLink],
   host: { class: 'flex min-h-dvh items-center justify-center px-4 py-10' },
   template: `
     <main class="w-full max-w-sm">
@@ -14,6 +16,9 @@ import { Component, input } from '@angular/core';
         <ng-content />
       </div>
       <ng-content select="[authFooter]" />
+      <p class="mt-8 text-center text-sm text-fg-muted">
+        <a routerLink="/credits" class="underline underline-offset-2 hover:text-fg">Crediti</a>
+      </p>
     </main>
   `,
 })

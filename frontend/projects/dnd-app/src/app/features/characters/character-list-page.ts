@@ -1,5 +1,6 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
-import { Alert, Badge, Button, Card, Dialog } from '@dnd/ui';
+import { Alert, Badge, Button, Card, Dialog, Icon } from '@dnd/ui';
+import { lucideTrash2 } from '@ng-icons/lucide';
 import { firstValueFrom } from 'rxjs';
 import { CharacterSummary, CharactersService } from '../../api';
 import { CLASS_LABELS, RACE_LABELS } from '../../core/i18n/labels';
@@ -8,7 +9,7 @@ import { genericMessage, toProblem } from '../../core/http/problem';
 /** The characters of the user, with the deletion. Mobile first: one column, then two and three. */
 @Component({
   selector: 'dnd-character-list-page',
-  imports: [Alert, Badge, Button, Card, Dialog],
+  imports: [Alert, Badge, Button, Card, Dialog, Icon],
   template: `
     <h1 #heading tabindex="-1" class="text-2xl focus:outline-none">I miei personaggi</h1>
     <p class="sr-only" aria-live="polite">{{ status() }}</p>
@@ -55,6 +56,7 @@ import { genericMessage, toProblem } from '../../core/http/problem';
                   class="w-full sm:w-auto"
                   (click)="askDelete(character)"
                 >
+                  <ui-icon [svg]="deleteIcon" />
                   Elimina <span class="sr-only">{{ character.name }}</span>
                 </button>
               </div>
@@ -101,6 +103,7 @@ import { genericMessage, toProblem } from '../../core/http/problem';
   `,
 })
 export class CharacterListPage {
+  protected readonly deleteIcon = lucideTrash2;
   private readonly api = inject(CharactersService);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 

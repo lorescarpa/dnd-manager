@@ -54,3 +54,5 @@ projects/dnd-app/src/app/
   [design-system/MASTER.md](design-system/MASTER.md).
 - Ogni componente ha le sue story (`*.stories.ts`) accanto al codice; il pannello a11y di
   Storybook segnala i problemi di accessibilità.
+- Icone: [ng-icons](https://ng-icons.github.io/ng-icons) con Lucide (interfaccia) e Game-icons
+  (concetti di gioco, CC BY 3.0). Le attribuzioni sono nella pagina `/credits` dell'app.

@@ -80,6 +80,17 @@ I badge pastello usano il testo del colore di stato su un fondo dello stesso col
   `aria-label` sugli indicatori grafici.
 - Niente emoji come icone: SVG con `aria-hidden="true"` se decorative.
 
+## Icone
+
+- Libreria [ng-icons](https://ng-icons.github.io/ng-icons): ogni icona è importata singolarmente,
+  quindi nel bundle finiscono solo quelle usate.
+- **Lucide** (prefisso `lucide…`) per le azioni dell'interfaccia: aggiungi, modifica, elimina,
+  esci, chiudi.
+- **Game-icons** (prefisso `game…`) per i concetti di gioco: classi, dadi, incantesimi, punti
+  ferita. Licenza CC BY 3.0: l'attribuzione è nella pagina Crediti (`/credits`).
+- Un'icona accanto al testo è decorativa (nessuna `label`); un pulsante con la sola icona ha
+  `aria-label`. Dimensione predefinita `1.25em`, colore ereditato dal testo.
+
 ## Componenti di `@dnd/ui`
 
 | Componente  | Selettore                         | Note                                                              |
@@ -90,3 +101,4 @@ I badge pastello usano il testo del colore di stato su un fondo dello stesso col
 | `Card`      | `ui-card`                         | pannello su `surface`                                             |
 | `Badge`     | `ui-badge`                        | neutral, primary, success, warning, danger, info, magic           |
 | `Dialog`    | `ui-dialog`                       | `<dialog>` nativo modale; `[(open)]`, azioni in `[dialogActions]` |
+| `Icon`      | `ui-icon`                         | `[svg]` di ng-icons; decorativa, o `role="img"` con `label`       |

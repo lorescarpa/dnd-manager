@@ -15,6 +15,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/register-page').then((m) => m.RegisterPage),
   },
   {
+    path: 'credits',
+    title: 'Crediti · D&D Manager',
+    loadComponent: () => import('./features/credits/credits-page').then((m) => m.CreditsPage),
+  },
+  {
     path: '',
     canMatch: [authGuard],
     loadComponent: () => import('./layout/shell').then((m) => m.Shell),
