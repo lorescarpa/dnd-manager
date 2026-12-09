@@ -155,6 +155,23 @@ class FeatureRulesTest {
 	}
 
 	@Test
+	void idsAreTheKeysAndGroupsOfTheFeaturesTheCharacterHas() {
+		List<CatalogClassFeature> catalog = List.of(
+				feature("second-wind", "Second Wind", null, 1),
+				container("fighter-fighting-style", 1, "fighter-fighting-style-archery"),
+				option("fighter-fighting-style-archery", "Fighting Style: Archery", "fighter-fighting-style"),
+				feature("extra-attack-1", "Extra Attack", null, 5),
+				feature("extra-attack-2", "Extra Attack (2)", null, 11),
+				feature("improved-critical", "Improved Critical", Subclass.CHAMPION, 3));
+		FeatureRules.Owner owner = owner(CharacterClass.FIGHTER, null, 11,
+				Set.of(new FeatureChoice("fighter-fighting-style", "fighter-fighting-style-archery")));
+		List<CatalogTrait> traits = List.of(new CatalogTrait("savage-attacks", "Savage Attacks", List.of()));
+
+		assertThat(FeatureRules.ids(owner, catalog, traits)).containsExactlyInAnyOrder("second-wind",
+				"fighter-fighting-style-archery", "extra-attack-2", "extra-attack", "savage-attacks");
+	}
+
+	@Test
 	void aFeatureWithoutDefinitionIsAnError() {
 		List<CatalogClassFeature> catalog = List.of(feature("new-feature", "New", null, 1));
 

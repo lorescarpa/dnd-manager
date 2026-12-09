@@ -11,9 +11,4 @@ public record DamageDefenses(Set<DamageType> resistances, Set<DamageType> immuni
 		immunities = Set.copyOf(immunities);
 		vulnerabilities = Set.copyOf(vulnerabilities);
 	}
-
-	/** Only the resistances of race and ancestry for now: features and active effects come later. */
-	public static DamageDefenses racial(Race race, DraconicAncestry ancestry) {
-		return new DamageDefenses(CharacterRules.racialResistances(race, ancestry), Set.of(), Set.of());
-	}
 }

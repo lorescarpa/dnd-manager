@@ -101,13 +101,36 @@ final class FeatureRules {
 	 */
 	static List<Feature> features(Owner owner, List<CatalogClassFeature> classFeatures, List<CatalogTrait> traits,
 			State state) {
+		return owned(owner, classFeatures, traits).stream()
+				.map(feature -> feature(feature.definition(), feature.name(), owner, state))
+				.toList();
+	}
+
+	/**
+	 * What the character has, for the passive rules: the key of every feature of the sheet and the
+	 * group of its variants (e.g. {@code extra-attack} for {@code extra-attack-2}).
+	 */
+	static Set<String> ids(Owner owner, List<CatalogClassFeature> classFeatures, List<CatalogTrait> traits) {
+		Set<String> ids = new HashSet<>();
+		for (Owned feature : owned(owner, classFeatures, traits)) {
+			ids.add(feature.definition().key());
+			ids.add(feature.definition().id());
+		}
+		return Set.copyOf(ids);
+	}
+
+	/** A feature the character has, with its catalog name. */
+	private record Owned(FeatureDefinition definition, String name) {
+	}
+
+	private static List<Owned> owned(Owner owner, List<CatalogClassFeature> classFeatures, List<CatalogTrait> traits) {
 		Map<String, CatalogClassFeature> byKey = classFeatures.stream()
 				.collect(Collectors.toMap(CatalogClassFeature::key, Function.identity()));
 		Set<String> options = new HashSet<>();
 		classFeatures.forEach(feature -> options.addAll(feature.optionKeys()));
 
 		// by group (or key): a later variant replaces the earlier one in the same place
-		Map<String, Feature> result = new LinkedHashMap<>();
+		Map<String, Owned> result = new LinkedHashMap<>();
 		for (CatalogClassFeature feature : classFeatures) {
 			if (feature.parentKey() != null || options.contains(feature.key()) || !owns(owner, feature)
 					|| FeatureDefinitions.isExcluded(feature.key())) {
@@ -117,17 +140,17 @@ final class FeatureRules {
 				for (String option : feature.optionKeys()) {
 					if (owner.featureChoices().contains(new FeatureChoice(feature.key(), option))) {
 						FeatureDefinition definition = definition(option);
-						result.putIfAbsent(definition.id(), feature(definition, byKey.get(option).name(), owner, state));
+						result.putIfAbsent(definition.id(), new Owned(definition, byKey.get(option).name()));
 					}
 				}
 			} else {
 				FeatureDefinition definition = definition(feature.key());
-				result.put(definition.id(), feature(definition, feature.name(), owner, state));
+				result.put(definition.id(), new Owned(definition, feature.name()));
 			}
 		}
-		List<Feature> list = new ArrayList<>(result.values());
+		List<Owned> list = new ArrayList<>(result.values());
 		for (CatalogTrait trait : traits) {
-			list.add(feature(definition(trait.key()), trait.name(), owner, state));
+			list.add(new Owned(definition(trait.key()), trait.name()));
 		}
 		return List.copyOf(list);
 	}
@@ -190,17 +213,25 @@ final class FeatureRules {
 		return switch (id) {
 			case "song-of-rest" -> die(values.classValue(ClassLevelValue.SONG_OF_REST_DIE).orElse(0));
 			case "martial-arts" -> die(values.classValue(ClassLevelValue.MARTIAL_ARTS_DIE).orElse(0));
-			case "sneak-attack" -> dice(values.classValue(ClassLevelValue.SNEAK_ATTACK_DICE).orElse(0), SNEAK_ATTACK_DIE);
+			case "sneak-attack" -> sneakAttackDice(values);
 			case "second-wind" -> new SpellCastRules.Dice(1, SECOND_WIND_DIE, level);
 			case "wholeness-of-body" -> new SpellCastRules.Dice(0, null, WHOLENESS_OF_BODY_PER_LEVEL * level);
-			case "divine-strike" -> new SpellCastRules.Dice(level >= DIVINE_STRIKE_UPGRADE_LEVEL ? 2 : 1,
-					DIVINE_STRIKE_DIE, 0);
+			case "divine-strike" -> divineStrikeDice(level);
 			case "dark-ones-own-luck" -> new SpellCastRules.Dice(1, DARK_ONES_OWN_LUCK_DIE, 0);
 			case "hurl-through-hell" -> new SpellCastRules.Dice(HURL_THROUGH_HELL_DICE, HURL_THROUGH_HELL_DIE, 0);
 			case "breath-weapon" -> owner.breathWeapon() == null ? null
 					: new SpellCastRules.Dice(owner.breathWeapon().diceCount(), owner.breathWeapon().die(), 0);
 			default -> null;
 		};
+	}
+
+	/** Sneak Attack: d6 as many as the class table says; null without the value. */
+	static SpellCastRules.Dice sneakAttackDice(CatalogLevelValues values) {
+		return dice(values.classValue(ClassLevelValue.SNEAK_ATTACK_DICE).orElse(0), SNEAK_ATTACK_DIE);
+	}
+
+	static SpellCastRules.Dice divineStrikeDice(int level) {
+		return new SpellCastRules.Dice(level >= DIVINE_STRIKE_UPGRADE_LEVEL ? 2 : 1, DIVINE_STRIKE_DIE, 0);
 	}
 
 	/** The DC shown in the sheet, by feature (or group of variants). */
@@ -228,7 +259,7 @@ final class FeatureRules {
 	}
 
 	/** One die with the given faces, from a value of the class table; null without the value (0). */
-	private static SpellCastRules.Dice die(int faces) {
+	static SpellCastRules.Dice die(int faces) {
 		if (faces == 0) {
 			return null;
 		}

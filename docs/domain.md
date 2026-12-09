@@ -161,7 +161,7 @@ Un personaggio ha al massimo 50 privilegi personalizzati.
 | abilityModifier(X)   | ⌊(punteggio X − 10) / 2⌋                                                                      |
 | proficiencyBonus     | 2 + ⌊(level − 1) / 4⌋                                                                         |
 | initiative           | abilityModifier(DEX) + bonus ai check non competenti (vedi skill)                             |
-| savingThrow(X)       | abilityModifier(X) + (X ∈ savingThrowProficiencies ? proficiencyBonus : 0)                    |
+| savingThrow(X)       | abilityModifier(X) + (competente in X ? proficiencyBonus : 0) + bonus dei privilegi (vedi sotto) |
 | skill(S)             | abilityModifier(caratteristica di S) + bonus di competenza di S (vedi sotto)                  |
 | passivePerception    | 10 + skill(Percezione)                                                                        |
 | maxHpEffettivo       | maxHp, dimezzato per difetto con indebolimento ≥ 4                                            |
@@ -177,6 +177,12 @@ Un personaggio ha al massimo 50 privilegi personalizzati.
 | velocità effettiva   | speed più i bonus dei privilegi, con i limiti di indebolimento e condizioni                   |
 | stato vitale         | CONSCIOUS, UNCONSCIOUS (0 PF, tiri contro la morte in corso), STABLE, DEAD                     |
 | opzioni disponibili  | azioni, azioni bonus, reazioni e incantesimi che il personaggio può usare ora, con il costo   |
+
+Tiri salvezza:
+
+- competente in X: X ∈ savingThrowProficiencies, oppure una competenza data dai privilegi, calcolata
+  e non salvata (Mente sfuggente del ladro: SAG; Anima adamantina del monaco: tutti i TS);
+- bonus dei privilegi: Aura di protezione del paladino, mod. CAR (minimo + 1) se è cosciente.
 
 Bonus di competenza di un'abilità S:
 
