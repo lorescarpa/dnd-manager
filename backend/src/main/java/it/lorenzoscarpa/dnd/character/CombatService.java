@@ -3,6 +3,8 @@ package it.lorenzoscarpa.dnd.character;
 import it.lorenzoscarpa.dnd.api.model.CharacterSheet;
 import it.lorenzoscarpa.dnd.api.model.DamageRequest;
 import it.lorenzoscarpa.dnd.api.model.DamageResult;
+import it.lorenzoscarpa.dnd.api.model.FeatureUseRequest;
+import it.lorenzoscarpa.dnd.api.model.FeatureUseResult;
 import it.lorenzoscarpa.dnd.api.model.LongRestRequest;
 import it.lorenzoscarpa.dnd.api.model.ShortRestRequest;
 import it.lorenzoscarpa.dnd.api.model.SpellCastRequest;
@@ -257,6 +259,51 @@ public class CombatService {
 			character.setResourceUsed(resourceKey, usesSpent);
 			return character;
 		});
+	}
+
+	/**
+	 * Uses an automated feature (docs/domain.md, "Privilegi automatizzati"): 404 if the character
+	 * does not have it, 400 for the fields, 422 for the rules (FeatureUseRules).
+	 */
+	@Transactional
+	public FeatureUseResult useFeature(UUID characterId, FeatureUseRequest request, UUID userId) {
+		CharacterEntity character = lockOwned(characterId, userId);
+		CharacterFeatureData featureData = featureDataLoader.load(character);
+		FeatureDefinition definition = FeatureRules.owned(featureData.owner(), featureData.classFeatures(),
+						featureData.traits(), request.getFeature())
+				.orElseThrow(() -> new FeatureNotFoundException(request.getFeature()));
+		FeatureUseRules.Request useRequest = new FeatureUseRules.Request(request.getFeature(), request.getRoll(),
+				request.getSlotLevel(), request.getAmount(), request.getSelf(), request.getUndeadOrFiend(),
+				request.getFrenzy());
+		List<InvalidField> errors = new ArrayList<>(
+				FeatureUseRules.checkRequest(definition, featureData.owner().subclass(), useRequest));
+		if (!errors.isEmpty()) {
+			errors.sort(Comparator.comparing(InvalidField::field));
+			throw new InvalidCharacterException(errors);
+		}
+		CharacterSpellData spellData = spellDataLoader.load(character);
+		FeatureUseRules.Outcome outcome = FeatureUseRules.use(definition, new FeatureUseRules.User(
+				featureData.owner(), character.vitalState(), character.getConditions(), effectiveMaxHp(character),
+				featureData.resources(), character.getResourceUses(), character.getActiveEffects(),
+				SpellSlotRules.maxSlots(character.getCharacterClass(), spellData.table(), character.getExtraSpellSlots()),
+				character.getSpellSlotsUsed()), useRequest);
+		outcome.resourceUses().forEach(character::setResourceUsed);
+		character.setSpellSlotsUsed(outcome.slotsUsed());
+		if (outcome.createdSlotLevel() != null) {
+			List<Integer> extra = new ArrayList<>(character.getExtraSpellSlots());
+			extra.set(outcome.createdSlotLevel() - 1, extra.get(outcome.createdSlotLevel() - 1) + 1);
+			character.setExtraSpellSlots(extra);
+		}
+		if (outcome.pactSlotsRecovered()) {
+			character.setPactSlotsUsed(0);
+		}
+		outcome.startedEffects().forEach(character::startEffect);
+		outcome.removedConditions().forEach(character::removeCondition);
+		character.applyVitalState(outcome.state());
+		if (outcome.endsConcentration()) {
+			character.endConcentration();
+		}
+		return new FeatureUseResult(save(character), CharacterMapper.toDto(outcome.effect()));
 	}
 
 	/** Idempotent: an effect not active changes nothing. */

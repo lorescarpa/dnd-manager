@@ -381,6 +381,7 @@ Regole comuni:
 - Un privilegio con costo ACTION, BONUS_ACTION o REACTION richiede un personaggio cosciente (non
   morto, PF > 0, senza la condizione privo di sensi), altrimenti `422`, come per il lancio di
   incantesimi.
+- Un personaggio morto non usa privilegi (`422`).
 - Senza usi rimasti della risorsa: `422`.
 - Le chiavi di risorse ed effetti sono in maiuscolo e di norma riprendono il nome del privilegio;
   una risorsa e un effetto possono avere la stessa chiave (es. `RAGE`).
