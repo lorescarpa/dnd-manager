@@ -552,24 +552,23 @@ final class CharacterMapper {
 				.attackBonus(effect.attackBonus())
 				.saveAbility(convertNullable(effect.saveAbility(), it.lorenzoscarpa.dnd.api.model.AbilityKey.class))
 				.saveDc(effect.saveDc())
-				.damage(effect.damage().stream()
-						.map(damage -> new SpellDamage()
-								.roll(toDto(damage.roll()))
-								.damageType(convertNullable(damage.damageType(),
-										it.lorenzoscarpa.dnd.api.model.DamageType.class)))
-						.toList())
+				.damage(effect.damage().stream().map(CharacterMapper::toDto).toList())
 				.healing(effect.healing() == null ? null : toDto(effect.healing()));
 	}
 
 	static FeatureEffect toDto(FeatureUseRules.Effect effect) {
 		return new FeatureEffect()
-				.damage(effect.damage() == null ? null : new SpellDamage()
-						.roll(toDto(effect.damage().roll()))
-						.damageType(convertNullable(effect.damage().damageType(),
-								it.lorenzoscarpa.dnd.api.model.DamageType.class)))
+				.damage(toDto(effect.damage()))
 				.saveAbility(convertNullable(effect.saveAbility(), it.lorenzoscarpa.dnd.api.model.AbilityKey.class))
 				.saveDc(effect.saveDc())
 				.hpHealed(effect.hpHealed());
+	}
+
+	/** Null for null (no damage). */
+	static SpellDamage toDto(SpellCastRules.Damage damage) {
+		return damage == null ? null : new SpellDamage()
+				.roll(toDto(damage.roll()))
+				.damageType(convertNullable(damage.damageType(), it.lorenzoscarpa.dnd.api.model.DamageType.class));
 	}
 
 	/** The die is null for a fixed value (count 0). */

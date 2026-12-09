@@ -172,8 +172,14 @@ public class CharacterService {
 		int spellcastingModifier = characterClass.spellcastingAbility(level)
 				.map(ability -> CharacterRules.abilityModifier(character.getAbilityScores().score(ability)))
 				.orElse(0);
+		// the rituals matter only with Book of Ancient Secrets: no query without it
+		Set<String> rituals = chosenOptions.contains(SpellCastRules.BOOK_OF_ANCIENT_SECRETS)
+				? srdCatalog.rituals(spellData.spells().keySet())
+				: Set.of();
+		SpellRules.Extras extras = SpellRules.extras(subclass, level, chosenOptions,
+				srdCatalog.levelValues(characterClass, subclass, level), rituals);
 		errors.addAll(SpellRules.check(normalized, characterClass, subclass, level, spellcastingModifier,
-				spellData.table(), spellData.spells(), spellData.subclassSpells(), alwaysPrepared));
+				spellData.table(), spellData.spells(), spellData.subclassSpells(), alwaysPrepared, extras));
 		errors.sort(Comparator.comparing(InvalidField::field));
 		requireValid(errors);
 		return spellData;

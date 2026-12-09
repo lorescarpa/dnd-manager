@@ -218,7 +218,9 @@ Lo stesso bonus per i check non competenti vale per l'iniziativa, che è un chec
   - il druido del Circolo della Terra ha un trucchetto in più dal 2° livello;
   - il warlock con il Patto del tomo sceglie 3 trucchetti di qualsiasi lista;
   - il warlock con la supplica Book of Ancient Secrets sceglie rituali di qualsiasi lista, di
-    livello non superiore a ⌈livello / 2⌉, che può lanciare solo come rituali;
+    livello non superiore a ⌈livello / 2⌉, che può lanciare solo come rituali. Un rituale fuori
+    dalla lista del warlock conta come rituale del libro; uno della lista è un incantesimo
+    conosciuto normale;
   - il warlock sceglie un incantesimo da warlock per ogni livello di Arcano mistico (6° dall'11°
     livello, 7° dal 13°, 8° dal 15°, 9° dal 17°), che si lancia solo con Arcano mistico.
 - Se un cambio della scheda (livello, classe, caratteristiche) rende non validi dati salvati
@@ -627,7 +629,8 @@ Regole comuni:
 - Sovraccarico: si chiede con il lancio (`overchannel`, incantesimi di livello 1–5 che fanno danni)
   e i dadi di danno sono al massimo. Dal secondo uso prima del riposo lungo, la risposta indica
   anche i dadi necrotici che il mago subisce (2d12 per livello dell'incantesimo, + 1d12 per livello
-  a ogni uso successivo), che il frontend applica con l'azione di danno.
+  a ogni uso successivo), che il frontend applica con l'azione di danno. Il livello è quello di
+  lancio.
 - Maestria negli incantesimi e Incantesimo distintivo richiedono scelte di incantesimi che il
   catalogo non ha: sono descrittivi e l'utente corregge a mano slot e risorse.
 
@@ -775,8 +778,9 @@ Regole comuni:
 - Resilienza draconica: i PF in più li include l'utente in `maxHp`; la CA è descrittiva.
 - Metamagia: si chiede con il lancio (`metamagic`, elenco delle opzioni usate). Costi: Careful,
   Distant, Empowered, Extended e Subtle 1 punto; Quickened 2; Heightened 3; Twinned pari al livello
-  dell'incantesimo (1 per i trucchetti). `422` se l'opzione non è tra le scelte del personaggio o se
-  i punti non bastano. Gli effetti (ritiri, gittata, tempo di lancio) li gestisce il frontend.
+  dell'incantesimo (1 per i trucchetti). `422` se l'opzione non è tra le scelte del personaggio, se i
+  punti non bastano o se si usano due opzioni diverse da Empowered (una sola per incantesimo, più
+  Empowered). Gli effetti (ritiri, gittata, tempo di lancio) li gestisce il frontend.
 - Affinità elementale: il mod. CAR si somma alla prima voce di danno del tipo dell'antenato
   draconico (dalla scelta di `dragon-ancestor`). Spendendo 1 punto si attiva l'effetto
   `ELEMENTAL_AFFINITY`, resistenza a quel tipo; termina a richiesta e con il riposo lungo.
@@ -804,7 +808,8 @@ Regole comuni:
   `FIENDISH_RESILIENCE_<TIPO>`, resistenza a quel tipo; dura finché l'utente non ne sceglie un
   altro, anche dopo il riposo lungo (eccezione alla regola dei riposi).
 - Arcano mistico: metodo di lancio `MYSTIC_ARCANUM`; consuma l'uso del livello dell'incantesimo, che
-  è anche il livello di lancio.
+  è anche il livello di lancio. Gli incantesimi di 6°–9° livello del warlock si lanciano solo così
+  (`422` con SLOT e PACT_SLOT).
 - Maestro mistico: azzera gli slot del patto usati.
 - Suppliche:
   - Agonizing Blast: mod. CAR ai danni di Eldritch Blast. Thirsting Blade: 2 attacchi per azione

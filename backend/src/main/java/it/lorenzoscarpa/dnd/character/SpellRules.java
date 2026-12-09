@@ -1,9 +1,11 @@
 package it.lorenzoscarpa.dnd.character;
 
 import it.lorenzoscarpa.dnd.common.error.InvalidField;
+import it.lorenzoscarpa.dnd.srd.CatalogLevelValues;
 import it.lorenzoscarpa.dnd.srd.CatalogSpell;
 import it.lorenzoscarpa.dnd.srd.CatalogSpellcasting;
 import it.lorenzoscarpa.dnd.srd.CatalogSubclassSpell;
+import it.lorenzoscarpa.dnd.srd.ClassLevelValue;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -18,7 +20,57 @@ import java.util.Set;
  */
 final class SpellRules {
 
+	/** Circle of the Land, Bonus Cantrip: one more druid cantrip from 2nd level. */
+	static final int LAND_BONUS_CANTRIP_LEVEL = 2;
+	/** Pact of the Tome: three cantrips of any list, beyond the limit. */
+	static final int TOME_CANTRIPS = 3;
+	static final String PACT_OF_THE_TOME = "pact-of-the-tome";
+	/** Mystic Arcanum: one spell for each of these levels, when the class table gives its use. */
+	private static final Map<Integer, ClassLevelValue> MYSTIC_ARCANUM = Map.of(
+			6, ClassLevelValue.MYSTIC_ARCANUM_LEVEL_6, 7, ClassLevelValue.MYSTIC_ARCANUM_LEVEL_7,
+			8, ClassLevelValue.MYSTIC_ARCANUM_LEVEL_8, 9, ClassLevelValue.MYSTIC_ARCANUM_LEVEL_9);
+
 	private SpellRules() {
+	}
+
+	/**
+	 * The spells beyond the class limits (docs/domain.md, "Incantesimi del personaggio").
+	 *
+	 * @param extraCantrips       cantrips beyond the limit (Circle of the Land, Pact of the Tome)
+	 * @param anyListCantrips     cantrips that can come from any list (Pact of the Tome)
+	 * @param bookRituals         with Book of Ancient Secrets, the rituals among the spells; empty
+	 *                            without the invocation
+	 * @param mysticArcanumLevels the levels (6–9) of Mystic Arcanum reached
+	 */
+	record Extras(int extraCantrips, int anyListCantrips, Set<String> bookRituals, Set<Integer> mysticArcanumLevels) {
+
+		static final Extras NONE = new Extras(0, 0, Set.of(), Set.of());
+	}
+
+	/**
+	 * @param chosenOptions the options of the feature choices
+	 * @param values        the class table at the level
+	 * @param rituals       the spells of the request that are rituals
+	 */
+	static Extras extras(Subclass subclass, int level, Set<String> chosenOptions, CatalogLevelValues values,
+			Set<String> rituals) {
+		boolean tome = chosenOptions.contains(PACT_OF_THE_TOME);
+		int extraCantrips = (subclass == Subclass.LAND && level >= LAND_BONUS_CANTRIP_LEVEL ? 1 : 0)
+				+ (tome ? TOME_CANTRIPS : 0);
+		Set<Integer> arcanum = new HashSet<>();
+		MYSTIC_ARCANUM.forEach((spellLevel, key) -> {
+			if (values.classValue(key).orElse(0) > 0) {
+				arcanum.add(spellLevel);
+			}
+		});
+		boolean book = chosenOptions.contains(SpellCastRules.BOOK_OF_ANCIENT_SECRETS);
+		return new Extras(extraCantrips, tome ? TOME_CANTRIPS : 0, book ? Set.copyOf(rituals) : Set.of(),
+				Set.copyOf(arcanum));
+	}
+
+	/** The highest level of the Book of Ancient Secrets rituals: half the level, rounded up. */
+	static int bookRitualMaxLevel(int level) {
+		return (level + 1) / 2;
 	}
 
 	/** SRD classes that prepare their spells each day; the others know a fixed number of them. */
@@ -131,6 +183,14 @@ final class SpellRules {
 	static List<InvalidField> check(List<CharacterSpell> spells, CharacterClass characterClass, Subclass subclass,
 			int level, int spellcastingModifier, Optional<CatalogSpellcasting> table, Map<String, CatalogSpell> catalog,
 			List<CatalogSubclassSpell> subclassSpells, Set<String> alwaysPrepared) {
+		return check(spells, characterClass, subclass, level, spellcastingModifier, table, catalog, subclassSpells,
+				alwaysPrepared, Extras.NONE);
+	}
+
+	/** As above, with the spells beyond the class limits. */
+	static List<InvalidField> check(List<CharacterSpell> spells, CharacterClass characterClass, Subclass subclass,
+			int level, int spellcastingModifier, Optional<CatalogSpellcasting> table, Map<String, CatalogSpell> catalog,
+			List<CatalogSubclassSpell> subclassSpells, Set<String> alwaysPrepared, Extras extras) {
 		List<InvalidField> errors = new ArrayList<>();
 		if (spells.isEmpty()) {
 			return errors;
@@ -148,10 +208,12 @@ final class SpellRules {
 		int secretsAllowed = magicalSecrets(characterClass, subclass, level);
 
 		Set<String> seen = new HashSet<>();
+		Set<Integer> arcanumLevels = new HashSet<>();
 		int cantrips = 0;
 		int levelled = 0;
 		int prepared = 0;
 		int fromOtherLists = 0;
+		int anyListCantrips = 0;
 		for (int i = 0; i < spells.size(); i++) {
 			CharacterSpell spell = spells.get(i);
 			String field = "spells[" + i + "].spell";
@@ -168,11 +230,27 @@ final class SpellRules {
 				errors.add(new InvalidField(field, "is always prepared by the subclass"));
 				continue;
 			}
+			boolean inList = data.classes().contains(characterClass) || expandedList.contains(data.key());
+			boolean bookRitual = !inList && extras.bookRituals().contains(data.key());
 			if (data.level() == 0) {
 				cantrips++;
 				if (!hasCantrips) {
 					errors.add(new InvalidField(field, characterClass + " has no cantrips"));
 				}
+				if (!inList && anyListCantrips < extras.anyListCantrips()) {
+					anyListCantrips++; // Pact of the Tome
+					continue;
+				}
+			} else if (extras.mysticArcanumLevels().contains(data.level())) {
+				if (!arcanumLevels.add(data.level())) {
+					errors.add(new InvalidField(field, "is a second Mystic Arcanum spell of level " + data.level()));
+				}
+			} else if (bookRitual) {
+				int maxRitualLevel = bookRitualMaxLevel(level);
+				if (data.level() > maxRitualLevel) {
+					errors.add(new InvalidField(field, "is a Book of Ancient Secrets ritual above level " + maxRitualLevel));
+				}
+				continue; // any list, beyond the limits
 			} else {
 				levelled++;
 				if (spell.prepared()) {
@@ -183,7 +261,7 @@ final class SpellRules {
 							"is above the highest spell level available at level " + level + ": " + maxSpellLevel));
 				}
 			}
-			if (!data.classes().contains(characterClass) && !expandedList.contains(data.key())) {
+			if (!inList) {
 				fromOtherLists++;
 				if (fromOtherLists > secretsAllowed) {
 					errors.add(new InvalidField(field, secretsAllowed == 0
@@ -195,9 +273,9 @@ final class SpellRules {
 		}
 
 		CatalogSpellcasting row = table.orElseThrow(); // present: the class has spells
-		if (hasCantrips && cantrips > row.cantripsKnown()) {
-			errors.add(new InvalidField("spells",
-					"allows at most " + row.cantripsKnown() + " cantrips at level " + level));
+		int maxCantrips = hasCantrips ? row.cantripsKnown() + extras.extraCantrips() : 0;
+		if (hasCantrips && cantrips > maxCantrips) {
+			errors.add(new InvalidField("spells", "allows at most " + maxCantrips + " cantrips at level " + level));
 		}
 		Integer maxKnown = maxKnown(row, subclass, level);
 		if (maxKnown != null && levelled > maxKnown) {
