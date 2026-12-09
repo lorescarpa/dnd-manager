@@ -264,3 +264,10 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   e cosa una sola volta per turno.
 - **Competenze nei TS dai privilegi** (Mente sfuggente, Anima adamantina): calcolate dal backend,
   non salvate in `savingThrowProficiencies`, come gli altri valori che dipendono dal livello.
+- **Danni e riposi con i privilegi** (2026-12-09): `relentlessRageSave` e `useRelentlessEndurance`
+  esprimono una scelta fatta prima di conoscere l'esito delle difese, quindi non danno errore se non
+  servono; i flag della risposta dicono se sono stati usati. Ira implacabile viene prima perché non
+  consuma usi limitati. La fine degli effetti a 0 PF e alla morte si controlla al salvataggio, come
+  la concentrazione, così vale per ogni azione. La fine della sola Frenesia è una correzione manuale,
+  senza indebolimento. Se il + 1 di Frenesia nel riposo lungo uccide il personaggio, la risposta è
+  `200` con il personaggio morto, perché è l'esito delle regole e non un errore della richiesta.

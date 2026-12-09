@@ -259,11 +259,15 @@ final class FeatureRules {
 					.orElse(null);
 		}
 		return switch (id) {
-			case "relentless-rage" -> RELENTLESS_RAGE_BASE_DC
-					+ RELENTLESS_RAGE_DC_PER_USE * state.resourceUses().getOrDefault("RELENTLESS_RAGE", 0);
+			case "relentless-rage" -> relentlessRageDc(state.resourceUses().getOrDefault("RELENTLESS_RAGE", 0));
 			case "breath-weapon" -> BASE_DC + proficiencyBonus + owner.modifier().applyAsInt(AbilityKey.CON);
 			default -> null;
 		};
+	}
+
+	/** Relentless Rage: DC 10, + 5 for each use since the last rest. */
+	static int relentlessRageDc(int uses) {
+		return RELENTLESS_RAGE_BASE_DC + RELENTLESS_RAGE_DC_PER_USE * uses;
 	}
 
 	/** Some dice from a value of the class table; null without the value (0). */

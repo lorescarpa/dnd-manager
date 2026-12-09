@@ -56,6 +56,16 @@ public final class RestRules {
 		return new ShortRestOutcome(next, hitDiceSpent + rolls.size());
 	}
 
+	/** The long rest is possible: not dead and at least 1 HP. */
+	public static void requireLongRest(VitalState state) {
+		if (state.dead()) {
+			throw new RuleViolationException("A dead character cannot rest");
+		}
+		if (state.currentHp() < 1) {
+			throw new RuleViolationException("A long rest requires at least 1 hit point");
+		}
+	}
+
 	/**
 	 * Requires at least 1 HP and not dead (a character killed by exhaustion 6 keeps its HP).
 	 * Exhaustion − 1 first, so the HP go to the max of the new level; temporary HP and death saves
@@ -63,12 +73,7 @@ public final class RestRules {
 	 */
 	public static LongRestOutcome longRest(VitalState state, int hitDiceSpent, int level, int exhaustion,
 			int maxHp) {
-		if (state.dead()) {
-			throw new RuleViolationException("A dead character cannot rest");
-		}
-		if (state.currentHp() < 1) {
-			throw new RuleViolationException("A long rest requires at least 1 hit point");
-		}
+		requireLongRest(state);
 		int newExhaustion = Math.max(0, exhaustion - 1);
 		VitalState next = new VitalState(CharacterRules.effectiveMaxHp(maxHp, newExhaustion), 0, 0, 0, false);
 		int recovered = Math.max(1, level / 2);

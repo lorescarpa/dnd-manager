@@ -15,7 +15,6 @@ import it.lorenzoscarpa.dnd.api.model.DeathSaves;
 import it.lorenzoscarpa.dnd.api.model.Race;
 import it.lorenzoscarpa.dnd.api.model.Subrace;
 import it.lorenzoscarpa.dnd.api.model.VitalStatus;
-import it.lorenzoscarpa.dnd.common.error.InvalidField;
 import it.lorenzoscarpa.dnd.user.UserEntity;
 import it.lorenzoscarpa.dnd.user.UserRepository;
 import java.util.ArrayList;
@@ -102,25 +101,22 @@ class CombatServiceTest {
 	}
 
 	@Test
-	void relentlessEnduranceIsRejectedAndNothingChanges() {
+	void relentlessEnduranceWithoutTheFeatureIsRejectedAndNothingChanges() {
 		DamageRequest request = damage(5, "SLASHING").useRelentlessEndurance(true);
 
-		assertThatExceptionOfType(InvalidCharacterException.class)
+		assertThatExceptionOfType(RuleViolationException.class)
 				.isThrownBy(() -> combatService.takeDamage(id, request, owner))
-				.satisfies(e -> assertThat(e.getErrors()).containsExactly(new InvalidField("useRelentlessEndurance",
-						"automated features are not available yet: must be false")));
+				.withMessage("The character has no relentless-endurance");
 		assertThat(characterService.get(id, owner).getVersion()).isZero();
 	}
 
 	@Test
-	void relentlessRageSaveIsRejectedSortedByFieldAndNothingChanges() {
+	void relentlessRageSaveWithoutTheFeatureIsRejectedFirstAndNothingChanges() {
 		DamageRequest request = damage(5, "SLASHING").relentlessRageSave(15).useRelentlessEndurance(true);
 
-		assertThatExceptionOfType(InvalidCharacterException.class)
+		assertThatExceptionOfType(RuleViolationException.class)
 				.isThrownBy(() -> combatService.takeDamage(id, request, owner))
-				.satisfies(e -> assertThat(e.getErrors()).containsExactly(
-						new InvalidField("relentlessRageSave", "is not available yet: it comes with the automated features; must be absent"),
-						new InvalidField("useRelentlessEndurance", "automated features are not available yet: must be false")));
+				.withMessage("The character has no relentless-rage");
 		assertThat(characterService.get(id, owner).getVersion()).isZero();
 	}
 

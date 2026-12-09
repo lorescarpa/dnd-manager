@@ -431,11 +431,6 @@ public class CharacterEntity {
 		activeEffects.remove(key);
 	}
 
-	/** Ends every effect but the kept ones (the long rest keeps Fiendish Resilience). */
-	public void endEffectsExcept(Predicate<String> kept) {
-		activeEffects.removeIf(kept.negate());
-	}
-
 	private static List<Integer> toList(int[] values) {
 		return Arrays.stream(values).boxed().toList();
 	}
