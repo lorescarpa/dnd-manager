@@ -1,6 +1,9 @@
 package it.lorenzoscarpa.dnd.character;
 
+import it.lorenzoscarpa.dnd.srd.CatalogBreathWeapon;
+import it.lorenzoscarpa.dnd.srd.CatalogLevelValues;
 import it.lorenzoscarpa.dnd.srd.SrdCatalog;
+import java.util.function.ToIntFunction;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,10 +24,20 @@ class CharacterFeatureDataLoader {
 	CharacterFeatureData load(CharacterEntity character) {
 		Subclass subclass = character.getSubclass() == Subclass.CUSTOM ? null : character.getSubclass();
 		AbilityScores scores = character.getAbilityScores();
-		return new CharacterFeatureData(ResourceRules.resources(new ResourceRules.Owner(
-				character.getCharacterClass(), subclass, character.getLevel(), character.getRace(),
-				ability -> CharacterRules.abilityModifier(scores.score(ability)),
-				character.getFeatureChoices(),
-				srdCatalog.levelValues(character.getCharacterClass(), subclass, character.getLevel()))));
+		ToIntFunction<AbilityKey> modifier = ability -> CharacterRules.abilityModifier(scores.score(ability));
+		int level = character.getLevel();
+		CatalogLevelValues values = srdCatalog.levelValues(character.getCharacterClass(), subclass, level);
+		// a dragonborn always has an ancestry (CharacterRules); the check keeps the loader safe
+		CatalogBreathWeapon breathWeapon = character.getRace() == Race.DRAGONBORN
+				&& character.getDraconicAncestry() != null
+				? srdCatalog.breathWeapon(character.getDraconicAncestry(), level)
+				: null;
+		return new CharacterFeatureData(
+				ResourceRules.resources(new ResourceRules.Owner(character.getCharacterClass(), subclass, level,
+						character.getRace(), modifier, character.getFeatureChoices(), values)),
+				new FeatureRules.Owner(character.getCharacterClass(), subclass, level, modifier,
+						character.getFeatureChoices(), values, breathWeapon),
+				srdCatalog.classFeatures(character.getCharacterClass()),
+				srdCatalog.traits(character.getRace(), character.getSubrace()));
 	}
 }
