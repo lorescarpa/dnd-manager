@@ -479,7 +479,8 @@ Regole comuni:
 - Fonte d'ispirazione: dal 5° l'ispirazione si recupera anche con il riposo breve.
 - Canto di riposo: nel riposo breve, chi spende almeno un dado vita cura in più il risultato del
   dado del bardo. Il bardo può essere un altro personaggio del gruppo, quindi il risultato arriva
-  come dato del riposo (`songOfRestRoll`, tra 1 e 12) senza controllare il tipo di dado.
+  come dato del riposo (`songOfRestRoll`, tra 1 e 12) senza controllare il tipo di dado. `400` se
+  nessun dado vita è speso.
 - Competenze bonus: le aggiunge l'utente alle competenze della scheda.
 - Ispirazione superiore: l'utente recupera l'uso impostando a mano gli usi spesi.
 
@@ -534,7 +535,7 @@ Regole comuni:
   usi senza limite.
 - Recupero naturale: è lo `slotRecovery` del riposo breve, una volta per riposo lungo. La somma dei
   livelli non supera ⌈livello / 2⌉, nessuno slot di 6° livello o superiore, solo slot spesi;
-  altrimenti `422`.
+  altrimenti `422`. Ogni livello compare una sola volta nella richiesta (`400`).
 - Protezione della natura: immunità ai danni da veleno.
 - Il trucchetto bonus e gli incantesimi del circolo seguono la regola "Incantesimi del personaggio".
 

@@ -271,3 +271,4 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   la concentrazione, così vale per ogni azione. La fine della sola Frenesia è una correzione manuale,
   senza indebolimento. Se il + 1 di Frenesia nel riposo lungo uccide il personaggio, la risposta è
   `200` con il personaggio morto, perché è l'esito delle regole e non un errore della richiesta.
+  `songOfRestRoll` senza dadi vita spesi è un `400`, perché lo si vede dalla sola richiesta.
