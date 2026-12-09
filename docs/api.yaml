@@ -1366,7 +1366,8 @@ components:
       description: |
         Chiave di un elemento del catalogo SRD (incantesimo, arma, privilegio, opzione),
         nel formato del dataset importato, es. `fire-bolt`.
-      pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        Il dataset usa anche trattini multipli, es. `dragon-ancestor-red---fire-damage`.
+      pattern: "^[a-z0-9]+(-+[a-z0-9]+)*$"
       maxLength: 100
 
     Condition:

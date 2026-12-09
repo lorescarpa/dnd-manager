@@ -159,7 +159,7 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   mago può copiare quelli trovati durante il gioco; si controlla solo il limite dei preparati.
 - **Arcano mistico e recupero di slot nel riposo breve** (Recupero arcano, Recupero naturale): sono
   utilizzabili una volta per riposo lungo e richiedono le risorse usate, che arrivano con la fase dei
-  privilegi. Fino ad allora vengono rifiutati.
+  privilegi. Fino ad allora vengono rifiutati. (Applicata con i privilegi automatizzati, 2026-12-09.)
 - **Rituali per classe**: `domain.md` dice che si possono lanciare senza slot "se la classe lo
   consente". Si applicano le regole SRD di ogni classe: il mago lancia come rituale gli incantesimi
   del suo libro, anche se non preparati; chierico e druido solo quelli preparati; il bardo quelli
