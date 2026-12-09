@@ -198,11 +198,11 @@ class CombatIntegrationTest {
 	}
 
 	@Test
-	void relentlessEnduranceReturns400() throws Exception {
+	void relentlessEnduranceWithoutTheFeatureReturns422() throws Exception {
 		perform(json(post("/characters/{id}/damage", id),
 				"{ \"amount\": 3, \"damageType\": \"FIRE\", \"useRelentlessEndurance\": true }"), owner)
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.errors[0].field").value("useRelentlessEndurance"));
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.detail").value("The character has no relentless-endurance"));
 	}
 
 	@Test

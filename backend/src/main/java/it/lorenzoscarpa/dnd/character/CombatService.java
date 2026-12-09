@@ -43,9 +43,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CombatService {
 
-	/** Prefix of the Fiendish Resilience effects, the only ones a long rest does not end. */
-	static final String FIENDISH_RESILIENCE = "FIENDISH_RESILIENCE_";
-
 	private final CharacterRepository characterRepository;
 	private final CharacterSpellDataLoader spellDataLoader;
 	private final CharacterFeatureDataLoader featureDataLoader;
@@ -62,35 +59,31 @@ public class CombatService {
 	@Transactional
 	public DamageResult takeDamage(UUID characterId, DamageRequest request, UUID userId) {
 		CharacterEntity character = lockOwned(characterId, userId);
-		List<InvalidField> unavailable = new ArrayList<>();
-		if (request.getRelentlessRageSave() != null) {
-			unavailable.add(notAvailableYet("relentlessRageSave"));
-		}
-		if (Boolean.TRUE.equals(request.getUseRelentlessEndurance())) {
-			// Its availability is a resource used, saved from the automated features phase on.
-			unavailable.add(new InvalidField("useRelentlessEndurance",
-					"automated features are not available yet: must be false"));
-		}
-		if (!unavailable.isEmpty()) {
-			throw new InvalidCharacterException(unavailable);
-		}
-		CombatRules.DamageOutcome outcome = CombatRules.takeDamage(character.vitalState(), request.getAmount(),
+		CharacterFeatureData featureData = featureDataLoader.load(character);
+		FeatureCombatRules.Survival survival = new FeatureCombatRules.Survival(request.getRelentlessRageSave(),
+				Boolean.TRUE.equals(request.getUseRelentlessEndurance()));
+		FeatureCombatRules.checkSurvival(survival, featureData.featureIds());
+		VitalState before = character.vitalState();
+		CombatRules.DamageOutcome outcome = CombatRules.takeDamage(before, request.getAmount(),
 				DamageType.valueOf(request.getDamageType().name()), Boolean.TRUE.equals(request.getCritical()),
-				PassiveEffects.defenses(featureDataLoader.load(character).passiveOwner(character)),
-				effectiveMaxHp(character));
-		character.applyVitalState(outcome.state());
-		CharacterSheet sheet = save(character); // ends the concentration at 0 HP or dead
+				PassiveEffects.defenses(featureData.passiveOwner(character)), effectiveMaxHp(character));
+		FeatureCombatRules.DamageOutcome survived = FeatureCombatRules.survive(before, outcome.state(), survival,
+				character.getActiveEffects(), featureData.resources(), character.getResourceUses());
+		survived.resourceUses().forEach(character::setResourceUsed);
+		character.applyVitalState(survived.state());
+		CharacterSheet sheet = save(character); // ends the concentration and the effects at 0 HP or dead
 		int damage = outcome.damageAfterDefenses();
 		return new DamageResult()
 				.character(sheet)
 				.damageAfterDefenses(damage)
 				.temporaryHpLost(outcome.temporaryHpLost())
-				.hpLost(outcome.hpLost())
+				// the HP really lost: Relentless Rage and Relentless Endurance leave 1
+				.hpLost(before.currentHp() - survived.state().currentHp())
 				.concentrationCheckDc(sheet.getConcentration() != null && damage > 0
 						? CombatRules.concentrationCheckDc(damage)
 						: null)
-				.relentlessEnduranceUsed(false)
-				.relentlessRageUsed(false);
+				.relentlessEnduranceUsed(survived.relentlessEnduranceUsed())
+				.relentlessRageUsed(survived.relentlessRageUsed());
 	}
 
 	@Transactional
@@ -306,11 +299,11 @@ public class CombatService {
 		return new FeatureUseResult(save(character), CharacterMapper.toDto(outcome.effect()));
 	}
 
-	/** Idempotent: an effect not active changes nothing. */
+	/** Idempotent: an effect not active changes nothing. Rage ends Frenzy too, with its exhaustion. */
 	@Transactional
 	public CharacterSheet endActiveEffect(UUID characterId, String effectKey, UUID userId) {
 		return change(characterId, userId, character -> {
-			character.endEffect(effectKey);
+			endEffects(character, FeatureCombatRules.endedWith(effectKey, character.getActiveEffects()));
 			return character;
 		});
 	}
@@ -369,6 +362,12 @@ public class CombatService {
 			if (request != null && request.getFiendishResilience() != null) {
 				throw new InvalidCharacterException(List.of(notAvailableYet("fiendishResilience")));
 			}
+			// Frenzy: the + 1 of the end of Rage comes before the - 1 of the rest, and can kill
+			RestRules.requireLongRest(character.vitalState());
+			endEffects(character, FeatureCombatRules.endedByLongRest(character.getActiveEffects()));
+			if (character.isDead()) {
+				return character;
+			}
 			RestRules.LongRestOutcome outcome = RestRules.longRest(character.vitalState(),
 					character.getHitDiceSpent(), character.getLevel(), character.getExhaustion(), character.getMaxHp());
 			character.applyVitalState(outcome.state());
@@ -379,7 +378,6 @@ public class CombatService {
 			character.setPactSlotsUsed(0);
 			character.endConcentration();
 			character.rechargeResources(key -> true);
-			character.endEffectsExcept(key -> key.startsWith(FIENDISH_RESILIENCE));
 			if (character.rechargeCustomFeatures(EnumSet.of(Recharge.SHORT_REST, Recharge.LONG_REST))) {
 				character.touch();
 			}
@@ -427,11 +425,29 @@ public class CombatService {
 	 * so nobody else has changed the row since we read it.
 	 */
 	private CharacterSheet save(CharacterEntity character) {
+		// Frenzy can kill: then the effects that end at death end too
+		Set<String> ended = FeatureCombatRules.endedBy(character.vitalState(), character.getActiveEffects());
+		while (!ended.isEmpty()) {
+			endEffects(character, ended);
+			ended = FeatureCombatRules.endedBy(character.vitalState(), character.getActiveEffects());
+		}
 		if (CombatRules.endsConcentration(character.vitalState(), character.getConditions())) {
 			character.endConcentration();
 		}
 		CharacterEntity saved = characterRepository.saveAndFlush(character);
 		return CharacterMapper.toSheet(saved, spellDataLoader.load(saved), featureDataLoader.load(saved));
+	}
+
+	/** Ends the effects; with Rage and Frenzy, one more level of exhaustion (at 6 the character dies). */
+	private static void endEffects(CharacterEntity character, Set<String> ended) {
+		boolean exhausts = FeatureCombatRules.exhausts(ended, character.getActiveEffects());
+		ended.forEach(character::endEffect);
+		if (exhausts) {
+			int exhaustion = FeatureCombatRules.oneMoreExhaustion(character.getExhaustion());
+			character.setExhaustion(exhaustion);
+			character.applyVitalState(
+					CombatRules.changeExhaustion(character.vitalState(), exhaustion, character.getMaxHp()));
+		}
 	}
 
 	private static int effectiveMaxHp(CharacterEntity character) {

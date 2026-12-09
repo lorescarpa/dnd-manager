@@ -314,6 +314,10 @@ scelti, Attacco furtivo già usato nel turno, risultati dei tiri, registro del c
   tiri contro la morte (due se critico); se il danno è almeno pari a maxHpEffettivo, muore.
 - **Tenacia implacabile** (mezzorco): quando scende a 0 PF senza morire sul colpo, se il privilegio è
   disponibile e l'utente lo sceglie, resta a 1 PF; si recupera con il riposo lungo.
+- **Ira implacabile e Tenacia implacabile insieme**: si prova prima Ira implacabile; Tenacia
+  implacabile si usa solo se il TS fallisce. `relentlessRageSave` e `useRelentlessEndurance` non danno
+  errore se il personaggio non scende a 0 PF o il privilegio è esaurito: `relentlessRageUsed` e
+  `relentlessEnduranceUsed` dicono se sono serviti. `422` se il personaggio non ha il privilegio.
 - **Cure**: non superano maxHpEffettivo. Una cura a 0 PF fa riprendere coscienza e azzera i tiri
   contro la morte. Un personaggio morto non si cura.
 - **PF temporanei**: non si sommano; l'utente sceglie se tenere i vecchi o i nuovi. I danni li
@@ -438,7 +442,10 @@ Regole comuni:
 - Si sceglie attivando l'Ira (dato `frenzy`); l'attacco in mischia come azione bonus compare tra le
   opzioni finché dura.
 - Quando l'Ira finisce, indebolimento + 1 con le sue regole (a 6 il personaggio muore). Se l'Ira
-  finisce con il riposo lungo, il + 1 si applica prima della riduzione di 1 del riposo.
+  finisce con il riposo lungo, il + 1 si applica prima della riduzione di 1 del riposo; se porta
+  l'indebolimento a 6 il personaggio muore e il resto del riposo non si applica.
+- La fine della sola `FRENZY` (`DELETE`) è una correzione manuale: l'Ira resta attiva e
+  l'indebolimento non cambia.
 
 **Altri privilegi**
 
