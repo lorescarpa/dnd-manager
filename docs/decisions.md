@@ -300,6 +300,9 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Client API**: generato da `api.yaml` con openapi-generator (`typescript-angular`, stessa
   versione del backend) prima di build, test e avvio. Non si salva in git. Per le GET genera
   anche gli `httpResource` basati sui signal.
+  Gli array con `uniqueItems` diventano `Array` e non `Set` (`typeMappings` in
+  `openapitools.json`): `JSON.stringify` trasformerebbe un `Set` in `{}` nel corpo delle
+  richieste.
 - **Percorso `/api`**: il frontend chiama l'API sotto `/api`, così i percorsi dell'API
   (`/characters`, `/campaigns`…) non si confondono con le rotte dell'app. In sviluppo il proxy
   di `ng serve` toglie il prefisso e inoltra al backend, che resta invariato.
@@ -313,3 +316,6 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Errori dell'API**: i messaggi (in inglese) non si mostrano all'utente; il frontend li
   traduce in base allo stato (es. `401` al login, `409` email già registrata) e ai campi indicati
   in `errors[].field`.
+- **Modifiche non salvate**: una guardia `canDeactivate` chiede conferma prima di lasciare un
+  modulo modificato, con il dialogo nativo `confirm()` (accessibile ovunque, nessun componente in
+  più); alla chiusura o al ricaricamento della scheda avvisa l'evento `beforeunload`.
