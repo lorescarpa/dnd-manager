@@ -56,6 +56,17 @@ describe('CharacterListPage', () => {
     return page.querySelector('dialog')!;
   }
 
+  it('links the creation and the editing of each character', async () => {
+    await load([THORIN]);
+
+    expect(page.querySelector('a[href="/characters/new"]')?.textContent).toContain(
+      'Nuovo personaggio',
+    );
+    const edit = cards()[0].querySelector('a')!;
+    expect(edit.getAttribute('href')).toBe(`/characters/${THORIN.id}/edit`);
+    expect(edit.textContent?.replace(/\s+/g, ' ').trim()).toBe('Modifica Thorin');
+  });
+
   it('lists the characters by name, in Italian', async () => {
     await load([THORIN, MIRA]);
 

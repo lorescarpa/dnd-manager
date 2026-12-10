@@ -32,6 +32,9 @@ Il client è generato da [docs/api.yaml](../docs/api.yaml) in `projects/dnd-app/
 con `typescript-angular` (configurazione in `openapitools.json`). Non si salva in git: `start`,
 `build` e `test` lo rigenerano prima di partire, quindi segue sempre il contratto.
 
+Gli array con `uniqueItems` diventano `Array` e non `Set` (`typeMappings` in
+`openapitools.json`): `JSON.stringify` trasformerebbe un `Set` in `{}` nel corpo delle richieste.
+
 L'app chiama l'API sotto `/api`. In sviluppo `projects/dnd-app/proxy.conf.json` inoltra quelle
 richieste a `http://localhost:8080` togliendo il prefisso.
 
@@ -40,7 +43,8 @@ richieste a `http://localhost:8080` togliendo il prefisso.
 ```
 projects/dnd-app/src/app/
 ├── api/        client generato (non in git)
-├── core/       autenticazione (store, interceptor, guardie) e gestione degli errori HTTP
+├── core/       autenticazione (store, interceptor, guardie), errori HTTP, etichette italiane
+│               e guardia delle modifiche non salvate
 ├── layout/     shell delle pagine autenticate
 ├── features/   pagine, una cartella per funzionalità (auth, characters…), caricate in modo lazy
 └── testing/    helper condivisi dai test

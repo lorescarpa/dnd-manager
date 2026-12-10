@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { Alert, Badge, Button, Card, Dialog, Icon } from '@dnd/ui';
-import { lucideTrash2 } from '@ng-icons/lucide';
+import { lucidePencil, lucidePlus, lucideTrash2 } from '@ng-icons/lucide';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { CharacterSummary, CharactersService } from '../../api';
 import { CLASS_LABELS, RACE_LABELS } from '../../core/i18n/labels';
@@ -9,9 +10,15 @@ import { genericMessage, toProblem } from '../../core/http/problem';
 /** The characters of the user, with the deletion. Mobile first: one column, then two and three. */
 @Component({
   selector: 'dnd-character-list-page',
-  imports: [Alert, Badge, Button, Card, Dialog, Icon],
+  imports: [Alert, Badge, Button, Card, Dialog, Icon, RouterLink],
   template: `
-    <h1 #heading tabindex="-1" class="text-2xl focus:outline-none">I miei personaggi</h1>
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <h1 #heading tabindex="-1" class="text-2xl focus:outline-none">I miei personaggi</h1>
+      <a uiButton routerLink="/characters/new" class="w-full sm:w-auto">
+        <ui-icon [svg]="newIcon" />
+        Nuovo personaggio
+      </a>
+    </div>
     <p class="sr-only" aria-live="polite">{{ status() }}</p>
 
     @if (characters.error()) {
@@ -49,6 +56,15 @@ import { genericMessage, toProblem } from '../../core/http/problem';
                 <ui-badge class="self-start" variant="info">In campagna</ui-badge>
               }
               <div class="mt-auto flex flex-col gap-2 pt-2 sm:flex-row sm:justify-end">
+                <a
+                  uiButton
+                  variant="secondary"
+                  class="w-full sm:w-auto"
+                  [routerLink]="['/characters', character.id, 'edit']"
+                >
+                  <ui-icon [svg]="editIcon" />
+                  Modifica <span class="sr-only">{{ character.name }}</span>
+                </a>
                 <button
                   uiButton
                   variant="secondary"
@@ -104,6 +120,8 @@ import { genericMessage, toProblem } from '../../core/http/problem';
 })
 export class CharacterListPage {
   protected readonly deleteIcon = lucideTrash2;
+  protected readonly editIcon = lucidePencil;
+  protected readonly newIcon = lucidePlus;
   private readonly api = inject(CharactersService);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 

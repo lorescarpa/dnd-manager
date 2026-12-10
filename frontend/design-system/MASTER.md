@@ -93,12 +93,16 @@ I badge pastello usano il testo del colore di stato su un fondo dello stesso col
 
 ## Componenti di `@dnd/ui`
 
-| Componente  | Selettore                         | Note                                                              |
-| ----------- | --------------------------------- | ----------------------------------------------------------------- |
-| `Button`    | `button[uiButton]`, `a[uiButton]` | varianti primary, secondary, accent, danger, ghost; `loading`     |
-| `TextField` | `ui-text-field`                   | controllo di Signal Forms (`[formField]`)                         |
-| `Alert`     | `ui-alert`                        | error (`role="alert"`), warning, success, info (`role="status"`)  |
-| `Card`      | `ui-card`                         | pannello su `surface`                                             |
-| `Badge`     | `ui-badge`                        | neutral, primary, success, warning, danger, info, magic           |
-| `Dialog`    | `ui-dialog`                       | `<dialog>` nativo modale; `[(open)]`, azioni in `[dialogActions]` |
-| `Icon`      | `ui-icon`                         | `[svg]` di ng-icons; decorativa, o `role="img"` con `label`       |
+| Componente    | Selettore                         | Note                                                              |
+| ------------- | --------------------------------- | ----------------------------------------------------------------- |
+| `Button`      | `button[uiButton]`, `a[uiButton]` | varianti primary, secondary, accent, danger, ghost; `loading`     |
+| `TextField`   | `ui-text-field`                   | controllo di Signal Forms (`[formField]`)                         |
+| `NumberField` | `ui-number-field`                 | numeri interi, `null` se vuoto; `min`/`max` dallo schema          |
+| `Select`      | `ui-select`                       | `<select>` nativo; `''` = nessuna scelta (`placeholder`)          |
+| `Checkbox`    | `ui-checkbox`                     | controllo checkbox di Signal Forms; bersaglio alto 44px           |
+| `Fieldset`    | `ui-fieldset`                     | sezione di un modulo: `<fieldset>` con `<legend>` come titolo     |
+| `Alert`       | `ui-alert`                        | error (`role="alert"`), warning, success, info (`role="status"`)  |
+| `Card`        | `ui-card`                         | pannello su `surface`                                             |
+| `Badge`       | `ui-badge`                        | neutral, primary, success, warning, danger, info, magic           |
+| `Dialog`      | `ui-dialog`                       | `<dialog>` nativo modale; `[(open)]`, azioni in `[dialogActions]` |
+| `Icon`        | `ui-icon`                         | `[svg]` di ng-icons; decorativa, o `role="img"` con `label`       |
