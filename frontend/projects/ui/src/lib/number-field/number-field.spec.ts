@@ -34,7 +34,7 @@ describe('NumberField', () => {
   it('shows the value and links the label and the hint', async () => {
     const { element, input } = await render();
 
-    expect(input.type).toBe('number');
+    expect(input.getAttribute('role')).toBe('spinbutton');
     expect(input.value).toBe('3');
     expect(element.querySelector('label')!.htmlFor).toBe(input.id);
     expect(input.getAttribute('aria-describedby')).toBe(element.querySelector('p')!.id);
@@ -43,8 +43,8 @@ describe('NumberField', () => {
   it('gets min, max and required from the schema', async () => {
     const { input } = await render();
 
-    expect(input.min).toBe('1');
-    expect(input.max).toBe('20');
+    expect(input.getAttribute('aria-valuemin')).toBe('1');
+    expect(input.getAttribute('aria-valuemax')).toBe('20');
     expect(input.required).toBe(true);
   });
 
@@ -58,13 +58,22 @@ describe('NumberField', () => {
     expect(fixture.componentInstance.model().level).toBeNull();
   });
 
-  it('shows the errors once touched', async () => {
-    const { element, input, type } = await render();
+  it('keeps the value within min and max', async () => {
+    const { fixture, input, type } = await render();
 
     await type('25');
 
+    expect(fixture.componentInstance.model().level).toBe(20);
+    expect(input.value).toBe('20');
+  });
+
+  it('shows the errors once touched', async () => {
+    const { element, input, type } = await render();
+
+    await type('');
+
     expect(input.getAttribute('aria-invalid')).toBe('true');
-    expect(element.querySelector('ul')?.textContent).toContain('Al massimo 20.');
+    expect(element.querySelector('ul')?.textContent).toContain('Inserisci il livello.');
     expect(input.getAttribute('aria-describedby')).toContain(element.querySelector('ul')!.id);
   });
 });

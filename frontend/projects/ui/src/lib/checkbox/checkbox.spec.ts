@@ -20,7 +20,7 @@ async function render() {
   const fixture = TestBed.createComponent(Host);
   await fixture.whenStable();
   const element = fixture.nativeElement as HTMLElement;
-  const input = element.querySelector('input')!;
+  const input = element.querySelector<HTMLButtonElement>('[role="checkbox"]')!;
   return { fixture, element, input };
 }
 
@@ -28,7 +28,7 @@ describe('Checkbox', () => {
   it('wraps the checkbox in its label', async () => {
     const { element, input } = await render();
 
-    expect(input.type).toBe('checkbox');
+    expect(input.getAttribute('aria-checked')).toBe('false');
     expect(element.querySelector('label')!.htmlFor).toBe(input.id);
     expect(element.querySelector('label')!.textContent).toContain('Scudo');
   });
@@ -37,9 +37,11 @@ describe('Checkbox', () => {
     const { fixture, element, input } = await render();
 
     input.click();
+    input.dispatchEvent(new Event('blur'));
     await fixture.whenStable();
 
     expect(fixture.componentInstance.model().shield).toBe(true);
+    expect(input.getAttribute('aria-checked')).toBe('true');
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(element.querySelector('ul')?.textContent).toContain('Niente scudo');
   });

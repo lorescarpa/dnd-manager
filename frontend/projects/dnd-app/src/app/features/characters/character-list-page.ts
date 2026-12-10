@@ -86,6 +86,7 @@ import { genericMessage, toProblem } from '../../core/http/problem';
       [heading]="'Eliminare ' + (pendingDelete()?.name ?? '') + '?'"
       [open]="pendingDelete() !== null"
       (openChange)="$event || closeDialog()"
+      (closed)="afterDialogClosed()"
     >
       <p>
         Verranno eliminati anche inventario, attacchi, incantesimi e privilegi, e il personaggio
@@ -145,6 +146,8 @@ export class CharacterListPage {
     this.pendingDelete.set(character);
   }
 
+  private focusHeadingAfterClose = false;
+
   protected closeDialog(): void {
     if (!this.deleting()) {
       this.pendingDelete.set(null);
@@ -183,7 +186,14 @@ export class CharacterListPage {
     this.pendingDelete.set(null);
     this.status.set(`${character.name} eliminato.`);
     this.characters.reload();
-    // The button that opened the dialog is gone: the focus goes back to the heading.
-    this.heading().nativeElement.focus();
+    this.focusHeadingAfterClose = true;
+  }
+
+  /** The button that opened the dialog is gone after a deletion: the focus goes to the heading. */
+  protected afterDialogClosed(): void {
+    if (this.focusHeadingAfterClose) {
+      this.focusHeadingAfterClose = false;
+      this.heading().nativeElement.focus();
+    }
   }
 }

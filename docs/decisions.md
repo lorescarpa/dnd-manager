@@ -292,8 +292,15 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   ha le sue story in Storybook, con il controllo di accessibilità (addon a11y). I componenti si
   aggiungono quando una schermata li usa, non in anticipo.
 - **Stile**: Tailwind CSS 4, con i token del design system in un CSS della libreria condiviso da
-  app e Storybook. Niente librerie di componenti: per dialoghi e overlay si usano gli elementi
-  nativi (`<dialog>`, Popover API).
+  app e Storybook.
+- **Primitive (2026-12-10)**: i componenti interattivi di `@dnd/ui` (pulsante, campi, checkbox,
+  select, dialogo) sono costruiti su [Angular Primitives](https://angularprimitives.com)
+  (`ng-primitives`), direttive senza stile che danno comportamento e accessibilità (ruoli ARIA,
+  tastiera, focus trap, overlay posizionati con floating-ui); l'aspetto resta in Tailwind. I
+  componenti di `@dnd/ui` restano il contratto verso l'app e implementano Signal Forms; le
+  primitive leggono lo stato del campo tramite l'`NgControl` che `[formField]` fornisce. La
+  libreria è prima della 1.0: versione fissata con `~`. Il campo numerico riporta i valori dentro
+  `min` e `max` invece di segnalarli come errore.
 - **Design system**: solo tema scuro, palette pastello attorno al teal `#0A7988`, titoli in
   Cinzel e testo in Source Sans 3. I font sono nel progetto (fontsource), senza richieste a
   servizi esterni. Riferimento: `frontend/design-system/MASTER.md`.

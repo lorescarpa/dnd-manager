@@ -48,6 +48,6 @@ describe('Button', () => {
     await fixture.whenStable();
 
     expect(button.getAttribute('aria-busy')).toBe('true');
-    expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.querySelector('ui-icon')?.getAttribute('aria-hidden')).toBe('true');
   });
 });

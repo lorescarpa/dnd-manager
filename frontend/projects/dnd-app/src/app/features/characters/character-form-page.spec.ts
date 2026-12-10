@@ -3,6 +3,12 @@ import { Router } from '@angular/router';
 import { CharacterCreateRequest, CharacterUpdateRequest } from '../../api';
 import { rogueSheet } from '../../testing/character-fixtures';
 import { http, provideTestApp, settle, typeInto } from '../../testing/test-helpers';
+import {
+  ALIGNMENT_LABELS,
+  CLASS_LABELS,
+  RACE_LABELS,
+  SUBRACE_LABELS,
+} from '../../core/i18n/labels';
 import { CharacterFormPage } from './character-form-page';
 
 const ID = '11111111-1111-1111-1111-111111111111';
@@ -18,7 +24,10 @@ describe('CharacterFormPage', () => {
     page = fixture.nativeElement as HTMLElement;
   });
 
-  afterEach(() => http().verify());
+  afterEach(() => {
+    http().verify();
+    document.querySelectorAll('[role="listbox"]').forEach((list) => list.remove());
+  });
 
   /** The control linked to the label that starts with the text. */
   function control<T extends HTMLElement>(label: string): T {
@@ -31,11 +40,26 @@ describe('CharacterFormPage', () => {
     return page.querySelector<T>(`#${element.htmlFor}`)!;
   }
 
-  function choose(label: string, value: string): void {
-    const select = control<HTMLSelectElement>(label);
-    select.value = value;
-    select.dispatchEvent(new Event('change'));
-    select.dispatchEvent(new Event('blur'));
+  /** Opens the select of the label and returns its options (the list opens asynchronously). */
+  async function openSelect(label: string): Promise<HTMLElement[]> {
+    control(label).click();
+    for (let i = 0; i < 5; i++) {
+      await settle();
+      await fixture.whenStable();
+    }
+    return Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+  }
+
+  /** Chooses the option with the text in the select of the label. */
+  async function choose(label: string, text: string): Promise<void> {
+    const options = await openSelect(label);
+    options.find((option) => option.textContent?.trim() === text)!.click();
+    control(label).dispatchEvent(new Event('blur'));
+    // The list closes asynchronously too.
+    for (let i = 0; i < 5; i++) {
+      await settle();
+      await fixture.whenStable();
+    }
   }
 
   function button(text: string): HTMLButtonElement {
@@ -65,11 +89,10 @@ describe('CharacterFormPage', () => {
 
     it('creates the character and goes back to the list', async () => {
       typeInto(control('Nome'), 'Thorin');
-      choose('Razza', 'DWARF');
-      await fixture.whenStable();
-      choose('Sottorazza', 'HILL_DWARF');
-      choose('Classe', 'FIGHTER');
-      choose('Allineamento', 'LAWFUL_GOOD');
+      await choose('Razza', RACE_LABELS.DWARF);
+      await choose('Sottorazza', SUBRACE_LABELS.HILL_DWARF);
+      await choose('Classe', CLASS_LABELS.FIGHTER);
+      await choose('Allineamento', ALIGNMENT_LABELS.LAWFUL_GOOD);
       typeInto(control('PF massimi'), '12');
       control<HTMLInputElement>('Atletica').click();
       await fixture.whenStable();
@@ -107,18 +130,18 @@ describe('CharacterFormPage', () => {
     it('shows the subrace and the draconic ancestry only for their races', async () => {
       const labels = () => Array.from(page.querySelectorAll('label')).map((l) => l.textContent);
 
-      choose('Razza', 'HUMAN');
-      await fixture.whenStable();
+      await choose('Razza', RACE_LABELS.HUMAN);
       expect(labels().some((l) => l?.includes('Sottorazza'))).toBe(false);
 
-      choose('Razza', 'ELF');
+      await choose('Razza', RACE_LABELS.ELF);
+      const subraces = await openSelect('Sottorazza');
+      expect(subraces.map((option) => option.textContent?.trim())).toEqual([
+        SUBRACE_LABELS.HIGH_ELF,
+      ]);
+      subraces[0].click();
       await fixture.whenStable();
-      expect(
-        Array.from(control<HTMLSelectElement>('Sottorazza').options).map((o) => o.value),
-      ).toEqual(['', 'HIGH_ELF']);
 
-      choose('Razza', 'DRAGONBORN');
-      await fixture.whenStable();
+      await choose('Razza', RACE_LABELS.DRAGONBORN);
       expect(labels().some((l) => l?.includes('Discendenza draconica'))).toBe(true);
     });
 
@@ -146,8 +169,8 @@ describe('CharacterFormPage', () => {
 
       expect(page.querySelector('h1')?.textContent).toContain('Modifica Mira');
       expect(control<HTMLInputElement>('Nome').value).toBe('Mira');
-      expect(control<HTMLSelectElement>('Classe').value).toBe('ROGUE');
-      expect(control<HTMLInputElement>('Furtività').checked).toBe(true);
+      expect(control('Classe').textContent).toContain(CLASS_LABELS.ROGUE);
+      expect(control('Furtività').getAttribute('aria-checked')).toBe('true');
       expect(
         Array.from(page.querySelectorAll('legend')).map((l) => l.textContent?.trim()),
       ).toContain('Maestria');
@@ -218,7 +241,7 @@ describe('CharacterFormPage', () => {
 
       const currentHp = control('PF attuali');
       expect(currentHp.getAttribute('aria-invalid')).toBe('true');
-      expect(currentHp.parentElement?.textContent).toContain('Valore non accettato.');
+      expect(currentHp.closest('ui-number-field')?.textContent).toContain('Valore non accettato.');
       expect(alerts()).toContain('controlla i campi segnalati');
       expect(alerts()).toContain('incantesimi');
     });

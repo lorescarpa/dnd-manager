@@ -9,51 +9,89 @@ import {
   viewChild,
 } from '@angular/core';
 import type { FormValueControl, ValidationError } from '@angular/forms/signals';
-
-let nextId = 0;
+import { lucideMinus, lucidePlus } from '@ng-icons/lucide';
+import { NgpDescription, NgpError, NgpFormField, NgpLabel } from 'ng-primitives/form-field';
+import {
+  NgpNumberField,
+  NgpNumberFieldDecrement,
+  NgpNumberFieldIncrement,
+  NgpNumberFieldInput,
+} from 'ng-primitives/number-field';
+import { Icon } from '../icon/icon';
 
 /**
- * Whole-number input with a visible label, a hint and the errors under the field. The value is
- * null while the field is empty. It implements the Signal Forms contract: `[formField]` binds
- * value, errors, state and the min and max of the schema.
+ * Whole-number field on the `ngpNumberField` primitive: a `spinbutton` with the − and + buttons
+ * (44px targets), the arrow keys and only digits accepted. The value is null while empty and is
+ * written when the field loses the focus or a button is pressed; it is kept within `min` and
+ * `max`. It implements the Signal Forms contract: `[formField]` binds value, errors, state and the
+ * min and max of the schema.
  */
 @Component({
   selector: 'ui-number-field',
+  imports: [
+    Icon,
+    NgpLabel,
+    NgpDescription,
+    NgpError,
+    NgpNumberField,
+    NgpNumberFieldInput,
+    NgpNumberFieldDecrement,
+    NgpNumberFieldIncrement,
+  ],
+  hostDirectives: [NgpFormField],
   host: { class: 'grid content-start gap-1' },
   template: `
-    <label class="text-sm font-semibold" [for]="id">
+    <label ngpLabel class="text-sm font-semibold">
       {{ label() }}
       @if (required()) {
         <span class="text-fg-muted" aria-hidden="true">*</span>
       }
     </label>
-    <input
-      #nativeInput
-      class="min-h-11 w-full rounded-lg border bg-surface-muted px-3 text-base text-fg tabular-nums
-        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
-        disabled:cursor-not-allowed disabled:opacity-50"
-      [class.border-input-border]="!showErrors()"
-      [class.border-danger-soft]="showErrors()"
-      [id]="id"
-      type="number"
-      inputmode="numeric"
-      step="1"
-      [attr.name]="name() || null"
-      [attr.min]="min() ?? null"
-      [attr.max]="max() ?? null"
-      [value]="value() ?? ''"
-      [disabled]="disabled()"
-      [required]="required()"
-      [attr.aria-invalid]="showErrors() || null"
-      [attr.aria-describedby]="describedBy()"
-      (input)="read(nativeInput.value)"
-      (blur)="touch.emit()"
-    />
+    <div
+      ngpNumberField
+      class="flex rounded-lg"
+      [ngpNumberFieldValue]="value()"
+      [ngpNumberFieldMin]="minimum()"
+      [ngpNumberFieldMax]="maximum()"
+      [ngpNumberFieldDisabled]="disabled()"
+      (ngpNumberFieldValueChange)="value.set($event)"
+    >
+      <button
+        ngpNumberFieldDecrement
+        type="button"
+        tabindex="-1"
+        class="rounded-l-lg border inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center border-input-border bg-surface-muted text-fg transition-colors duration-150 data-hover:bg-surface data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-ring data-disabled:cursor-not-allowed data-disabled:opacity-50"
+        [attr.aria-label]="'Diminuisci ' + label()"
+      >
+        <ui-icon [svg]="minusIcon" />
+      </button>
+      <input
+        #nativeInput
+        ngpNumberFieldInput
+        class="min-h-11 w-full min-w-0 border-y bg-surface-muted px-2 text-center text-base text-fg tabular-nums
+          focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
+          data-disabled:cursor-not-allowed data-disabled:opacity-50"
+        [class.border-input-border]="!showErrors()"
+        [class.border-danger-soft]="showErrors()"
+        [attr.name]="name() || null"
+        [required]="required()"
+        (blur)="touch.emit()"
+      />
+      <button
+        ngpNumberFieldIncrement
+        type="button"
+        tabindex="-1"
+        class="rounded-r-lg border inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center border-input-border bg-surface-muted text-fg transition-colors duration-150 data-hover:bg-surface data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-ring data-disabled:cursor-not-allowed data-disabled:opacity-50"
+        [attr.aria-label]="'Aumenta ' + label()"
+      >
+        <ui-icon [svg]="plusIcon" />
+      </button>
+    </div>
     @if (hint()) {
-      <p class="text-sm text-fg-muted" [id]="id + '-hint'">{{ hint() }}</p>
+      <p ngpDescription class="text-sm text-fg-muted">{{ hint() }}</p>
     }
     @if (showErrors()) {
-      <ul class="text-sm text-danger-soft" [id]="id + '-errors'">
+      <ul ngpError class="text-sm text-danger-soft">
         @for (error of errors(); track $index) {
           <li>{{ error.message }}</li>
         }
@@ -62,7 +100,8 @@ let nextId = 0;
   `,
 })
 export class NumberField implements FormValueControl<number | null> {
-  protected readonly id = `ui-number-field-${nextId++}`;
+  protected readonly minusIcon = lucideMinus;
+  protected readonly plusIcon = lucidePlus;
 
   readonly label = input.required<string>();
   readonly hint = input<string>();
@@ -79,20 +118,11 @@ export class NumberField implements FormValueControl<number | null> {
 
   private readonly nativeInput = viewChild.required<ElementRef<HTMLInputElement>>('nativeInput');
 
+  protected readonly minimum = computed(() => this.min() ?? -Infinity);
+  protected readonly maximum = computed(() => this.max() ?? Infinity);
   protected readonly showErrors = computed(() => this.touched() && this.errors().length > 0);
-  protected readonly describedBy = computed(
-    () =>
-      [this.hint() ? `${this.id}-hint` : '', this.showErrors() ? `${this.id}-errors` : '']
-        .filter(Boolean)
-        .join(' ') || null,
-  );
 
   focus(options?: FocusOptions): void {
     this.nativeInput().nativeElement.focus(options);
-  }
-
-  /** The browser gives an empty string for an empty or unreadable number. */
-  protected read(raw: string): void {
-    this.value.set(raw === '' ? null : Number(raw));
   }
 }

@@ -53,6 +53,9 @@ projects/dnd-app/src/app/
 ## Libreria UI
 
 - Solo componenti di presentazione: niente client API, store o regole di gioco.
+- I componenti interattivi usano le primitive di [Angular Primitives](https://angularprimitives.com)
+  (`ng-primitives`) per comportamento e accessibilità; lo stile è Tailwind. Nei test, select e
+  dialoghi si aprono in un overlay in fondo al documento e in modo asincrono.
 - Tailwind CSS 4 e i token del design system sono in `projects/ui/src/styles.css`, importato
   sia dall'app sia da Storybook. Colori, tipografia e regole sono descritti in
   [design-system/MASTER.md](design-system/MASTER.md).

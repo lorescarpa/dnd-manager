@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CharacterSummary } from '../../api';
 import { CharacterListPage } from './character-list-page';
-import { http, installDialogPolyfill, provideTestApp, settle } from '../../testing/test-helpers';
+import { http, provideTestApp, settle } from '../../testing/test-helpers';
 
 const THORIN: CharacterSummary = {
   id: '11111111-1111-1111-1111-111111111111',
@@ -23,8 +23,6 @@ const MIRA: CharacterSummary = {
 describe('CharacterListPage', () => {
   let fixture: ComponentFixture<CharacterListPage>;
   let page: HTMLElement;
-
-  beforeAll(installDialogPolyfill);
 
   beforeEach(() => {
     sessionStorage.clear();
@@ -50,10 +48,22 @@ describe('CharacterListPage', () => {
     return Array.from(root.querySelectorAll('button')).find((b) => b.textContent?.includes(text))!;
   }
 
-  async function askDeleteOf(index: number): Promise<HTMLDialogElement> {
+  /** The dialog opens and closes in an overlay at the end of the document, asynchronously. */
+  async function settleOverlay(): Promise<void> {
+    for (let i = 0; i < 5; i++) {
+      await settle();
+      await fixture.whenStable();
+    }
+  }
+
+  function isDialogOpen(): boolean {
+    return document.querySelector('[role="dialog"]') !== null;
+  }
+
+  async function askDeleteOf(index: number): Promise<HTMLElement> {
     button(cards()[index], 'Elimina').click();
-    await fixture.whenStable();
-    return page.querySelector('dialog')!;
+    await settleOverlay();
+    return document.querySelector<HTMLElement>('[role="dialog"]')!;
   }
 
   it('links the creation and the editing of each character', async () => {
@@ -112,8 +122,8 @@ describe('CharacterListPage', () => {
   it('deletes after the confirmation and reloads the list', async () => {
     await load([THORIN, MIRA]);
     const dialog = await askDeleteOf(1);
-    expect(dialog.open).toBe(true);
-    expect(dialog.querySelector('h2')?.textContent).toBe('Eliminare Thorin?');
+    expect(isDialogOpen()).toBe(true);
+    expect(dialog.querySelector('h2')?.textContent?.trim()).toBe('Eliminare Thorin?');
 
     button(dialog, 'Elimina').click();
     const request = http().expectOne(`/api/characters/${THORIN.id}`);
@@ -121,8 +131,9 @@ describe('CharacterListPage', () => {
     request.flush(null, { status: 204, statusText: 'No Content' });
     await settle();
     await load([MIRA]);
+    await settleOverlay();
 
-    expect(dialog.open).toBe(false);
+    expect(isDialogOpen()).toBe(false);
     expect(cards()).toHaveLength(1);
     expect(page.querySelector('[aria-live]')?.textContent).toBe('Thorin eliminato.');
     expect(document.activeElement).toBe(page.querySelector('h1'));
@@ -133,9 +144,9 @@ describe('CharacterListPage', () => {
     const dialog = await askDeleteOf(0);
 
     button(dialog, 'Annulla').click();
-    await fixture.whenStable();
+    await settleOverlay();
 
-    expect(dialog.open).toBe(false);
+    expect(isDialogOpen()).toBe(false);
     http().expectNone(`/api/characters/${THORIN.id}`);
   });
 
@@ -149,8 +160,9 @@ describe('CharacterListPage', () => {
       .flush(null, { status: 404, statusText: 'Not Found' });
     await settle();
     await load([]);
+    await settleOverlay();
 
-    expect(dialog.open).toBe(false);
+    expect(isDialogOpen()).toBe(false);
   });
 
   it('keeps the dialog open with a message on a conflict, and reloads the list', async () => {
@@ -164,7 +176,7 @@ describe('CharacterListPage', () => {
     await settle();
     await load([THORIN]);
 
-    expect(dialog.open).toBe(true);
+    expect(isDialogOpen()).toBe(true);
     expect(dialog.querySelector('ui-alert')?.textContent).toContain('modificato nel frattempo');
   });
 });

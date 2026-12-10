@@ -1,56 +1,90 @@
-import { Component, ElementRef, effect, input, model, viewChild } from '@angular/core';
-
-let nextId = 0;
+import {
+  Component,
+  DestroyRef,
+  TemplateRef,
+  ViewContainerRef,
+  effect,
+  inject,
+  input,
+  model,
+  output,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import {
+  NgpDialog,
+  NgpDialogDescription,
+  NgpDialogManager,
+  NgpDialogOverlay,
+  NgpDialogContext,
+  NgpDialogRef,
+  NgpDialogTitle,
+} from 'ng-primitives/dialog';
 
 /**
- * Modal dialog on the native `<dialog>`: the browser handles the focus trap, Esc and the inert
- * page behind. `open` is two-way: closing with Esc or a click on the backdrop sets it to false.
- * The buttons go in the `[dialogActions]` slot; on phones they are stacked, full width.
+ * Modal dialog on the `ngpDialog` primitives: rendered in an overlay at the end of the page, with
+ * the focus trap (the first `[autofocus]` element gets the focus), Esc, the click outside, the
+ * page scroll locked and the focus back to the opener on close. `open` is two-way: every way of
+ * closing sets it to false. `closed` fires once the dialog has left the page and the focus has
+ * been restored: the place to move the focus when the opener is gone. The buttons go in the `[dialogActions]` slot; on phones they are
+ * stacked, full width.
  */
 @Component({
   selector: 'ui-dialog',
+  imports: [NgpDialog, NgpDialogOverlay, NgpDialogTitle, NgpDialogDescription],
   template: `
-    <dialog
-      #dialog
-      class="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-divider bg-surface p-0 text-fg
-        backdrop:bg-canvas/80"
-      [attr.aria-labelledby]="titleId"
-      (close)="open.set(false)"
-      (click)="closeOnBackdrop($event)"
-    >
-      <div class="grid gap-4 p-5">
-        <h2 class="text-lg" [id]="titleId">{{ heading() }}</h2>
-        <div class="text-fg-muted"><ng-content /></div>
-        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <ng-content select="[dialogActions]" />
+    <ng-template #content>
+      <div
+        ngpDialogOverlay
+        class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-canvas/80 p-4"
+      >
+        <div
+          ngpDialog
+          class="grid w-full max-w-md gap-4 rounded-lg border border-divider bg-surface p-5 text-fg
+            shadow-lg shadow-black/40 focus:outline-none"
+        >
+          <h2 ngpDialogTitle class="text-lg">{{ heading() }}</h2>
+          <div ngpDialogDescription class="text-fg-muted"><ng-content /></div>
+          <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <ng-content select="[dialogActions]" />
+          </div>
         </div>
       </div>
-    </dialog>
+    </ng-template>
   `,
 })
 export class Dialog {
-  protected readonly titleId = `ui-dialog-${nextId++}`;
-
   readonly heading = input.required<string>();
   readonly open = model(false);
+  readonly closed = output<void>();
 
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly manager = inject(NgpDialogManager);
+  private readonly viewContainerRef = inject(ViewContainerRef);
+  private readonly content = viewChild.required<TemplateRef<NgpDialogContext>>('content');
+  private dialogRef: NgpDialogRef | null = null;
 
   constructor() {
     effect(() => {
-      const element = this.dialog().nativeElement;
-      if (this.open() && !element.open) {
-        element.showModal();
-      } else if (!this.open() && element.open) {
-        element.close();
-      }
+      const open = this.open();
+      untracked(() => (open ? this.show() : this.hide()));
     });
+    inject(DestroyRef).onDestroy(() => this.hide());
   }
 
-  /** A click on the dialog element itself (not on its content) is a click on the backdrop. */
-  protected closeOnBackdrop(event: MouseEvent): void {
-    if (event.target === this.dialog().nativeElement) {
-      this.open.set(false);
+  private show(): void {
+    if (this.dialogRef) {
+      return;
     }
+    const ref = this.manager.open(this.content(), { viewContainerRef: this.viewContainerRef });
+    this.dialogRef = ref;
+    ref.closed.subscribe(() => {
+      this.dialogRef = null;
+      this.open.set(false);
+    });
+    ref.afterClosed$.subscribe(() => this.closed.emit());
+  }
+
+  private hide(): void {
+    void this.dialogRef?.close();
   }
 }
