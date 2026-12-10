@@ -32,6 +32,9 @@ Il client è generato da [docs/api.yaml](../docs/api.yaml) in `projects/dnd-app/
 con `typescript-angular` (configurazione in `openapitools.json`). Non si salva in git: `start`,
 `build` e `test` lo rigenerano prima di partire, quindi segue sempre il contratto.
 
+Gli array con `uniqueItems` diventano `Array` e non `Set` (`typeMappings` in
+`openapitools.json`): `JSON.stringify` trasformerebbe un `Set` in `{}` nel corpo delle richieste.
+
 L'app chiama l'API sotto `/api`. In sviluppo `projects/dnd-app/proxy.conf.json` inoltra quelle
 richieste a `http://localhost:8080` togliendo il prefisso.
 
@@ -40,17 +43,23 @@ richieste a `http://localhost:8080` togliendo il prefisso.
 ```
 projects/dnd-app/src/app/
 ├── api/        client generato (non in git)
-├── core/       autenticazione (store, interceptor, guardie) e gestione degli errori HTTP
+├── core/       autenticazione (store, interceptor, guardie), errori HTTP, etichette italiane
+│               e guardia delle modifiche non salvate
 ├── layout/     shell delle pagine autenticate
-├── features/   pagine, una cartella per funzionalità (auth, home…), caricate in modo lazy
+├── features/   pagine, una cartella per funzionalità (auth, characters…), caricate in modo lazy
 └── testing/    helper condivisi dai test
 ```
 
 ## Libreria UI
 
 - Solo componenti di presentazione: niente client API, store o regole di gioco.
+- I componenti interattivi usano le primitive di [Angular Primitives](https://angularprimitives.com)
+  (`ng-primitives`) per comportamento e accessibilità; lo stile è Tailwind. Nei test, select e
+  dialoghi si aprono in un overlay in fondo al documento e in modo asincrono.
 - Tailwind CSS 4 e i token del design system sono in `projects/ui/src/styles.css`, importato
   sia dall'app sia da Storybook. Colori, tipografia e regole sono descritti in
   [design-system/MASTER.md](design-system/MASTER.md).
 - Ogni componente ha le sue story (`*.stories.ts`) accanto al codice; il pannello a11y di
   Storybook segnala i problemi di accessibilità.
+- Icone: [ng-icons](https://ng-icons.github.io/ng-icons) con Lucide (interfaccia) e Game-icons
+  (concetti di gioco, CC BY 3.0). Le attribuzioni sono nella pagina `/credits` dell'app.

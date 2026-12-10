@@ -292,14 +292,24 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
   ha le sue story in Storybook, con il controllo di accessibilità (addon a11y). I componenti si
   aggiungono quando una schermata li usa, non in anticipo.
 - **Stile**: Tailwind CSS 4, con i token del design system in un CSS della libreria condiviso da
-  app e Storybook. Niente librerie di componenti: per dialoghi e overlay si usano gli elementi
-  nativi (`<dialog>`, Popover API).
+  app e Storybook.
+- **Primitive (2026-12-10)**: i componenti interattivi di `@dnd/ui` (pulsante, campi, checkbox,
+  select, dialogo) sono costruiti su [Angular Primitives](https://angularprimitives.com)
+  (`ng-primitives`), direttive senza stile che danno comportamento e accessibilità (ruoli ARIA,
+  tastiera, focus trap, overlay posizionati con floating-ui); l'aspetto resta in Tailwind. I
+  componenti di `@dnd/ui` restano il contratto verso l'app e implementano Signal Forms; le
+  primitive leggono lo stato del campo tramite l'`NgControl` che `[formField]` fornisce. La
+  libreria è prima della 1.0: versione fissata con `~`. Il campo numerico riporta i valori dentro
+  `min` e `max` invece di segnalarli come errore.
 - **Design system**: solo tema scuro, palette pastello attorno al teal `#0A7988`, titoli in
   Cinzel e testo in Source Sans 3. I font sono nel progetto (fontsource), senza richieste a
   servizi esterni. Riferimento: `frontend/design-system/MASTER.md`.
 - **Client API**: generato da `api.yaml` con openapi-generator (`typescript-angular`, stessa
   versione del backend) prima di build, test e avvio. Non si salva in git. Per le GET genera
   anche gli `httpResource` basati sui signal.
+  Gli array con `uniqueItems` diventano `Array` e non `Set` (`typeMappings` in
+  `openapitools.json`): `JSON.stringify` trasformerebbe un `Set` in `{}` nel corpo delle
+  richieste.
 - **Percorso `/api`**: il frontend chiama l'API sotto `/api`, così i percorsi dell'API
   (`/characters`, `/campaigns`…) non si confondono con le rotte dell'app. In sviluppo il proxy
   di `ng serve` toglie il prefisso e inoltra al backend, che resta invariato.
@@ -313,3 +323,6 @@ Scelte prese durante la stesura di `api.yaml` dove `domain.md` non era esplicito
 - **Errori dell'API**: i messaggi (in inglese) non si mostrano all'utente; il frontend li
   traduce in base allo stato (es. `401` al login, `409` email già registrata) e ai campi indicati
   in `errors[].field`.
+- **Modifiche non salvate**: una guardia `canDeactivate` chiede conferma prima di lasciare un
+  modulo modificato, con il dialogo nativo `confirm()` (accessibile ovunque, nessun componente in
+  più); alla chiusura o al ricaricamento della scheda avvisa l'evento `beforeunload`.

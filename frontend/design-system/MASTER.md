@@ -56,6 +56,13 @@ I badge pastello usano il testo del colore di stato su un fondo dello stesso col
 - **Numeri in colonna** (PF, CA, modificatori): `tabular-nums`.
 - I font sono nel progetto (pacchetti fontsource): nessuna richiesta a servizi esterni.
 
+## Layout responsive (mobile-first)
+
+- Si progetta prima per il telefono (circa 375px): una colonna, azioni a tutta larghezza.
+- Le varianti `sm:`, `md:`, `lg:` aggiungono i layout più larghi: es. elenchi in griglia
+  `sm:grid-cols-2 lg:grid-cols-3`, azioni affiancate e allineate a destra da `sm:`.
+- Contenuto in un contenitore `max-w-6xl` con `px-4`; niente scroll orizzontale.
+
 ## Forme e spaziature
 
 - Angoli `rounded-lg` (8px); badge `rounded-full`.
@@ -73,10 +80,29 @@ I badge pastello usano il testo del colore di stato su un fondo dello stesso col
   `aria-label` sugli indicatori grafici.
 - Niente emoji come icone: SVG con `aria-hidden="true"` se decorative.
 
+## Icone
+
+- Libreria [ng-icons](https://ng-icons.github.io/ng-icons): ogni icona è importata singolarmente,
+  quindi nel bundle finiscono solo quelle usate.
+- **Lucide** (prefisso `lucide…`) per le azioni dell'interfaccia: aggiungi, modifica, elimina,
+  esci, chiudi.
+- **Game-icons** (prefisso `game…`) per i concetti di gioco: classi, dadi, incantesimi, punti
+  ferita. Licenza CC BY 3.0: l'attribuzione è nella pagina Crediti (`/credits`).
+- Un'icona accanto al testo è decorativa (nessuna `label`); un pulsante con la sola icona ha
+  `aria-label`. Dimensione predefinita `1.25em`, colore ereditato dal testo.
+
 ## Componenti di `@dnd/ui`
 
-| Componente  | Selettore                         | Note                                                             |
-| ----------- | --------------------------------- | ---------------------------------------------------------------- |
-| `Button`    | `button[uiButton]`, `a[uiButton]` | varianti primary, secondary, accent, danger, ghost; `loading`    |
-| `TextField` | `ui-text-field`                   | controllo di Signal Forms (`[formField]`)                        |
-| `Alert`     | `ui-alert`                        | error (`role="alert"`), warning, success, info (`role="status"`) |
+| Componente    | Selettore                         | Note                                                               |
+| ------------- | --------------------------------- | ------------------------------------------------------------------ |
+| `Button`      | `button[uiButton]`, `a[uiButton]` | `ngpButton`; varianti; `loading` ignora i clic; hover non al tocco |
+| `TextField`   | `ui-text-field`                   | `ngpFormField` + `ngpInput`; controllo di Signal Forms             |
+| `NumberField` | `ui-number-field`                 | `ngpNumberField`: spinbutton con − e +, valore entro `min`/`max`   |
+| `Select`      | `ui-select`                       | `ngpSelect`: combobox + listbox; `''` = nessuna scelta             |
+| `Checkbox`    | `ui-checkbox`                     | `ngpCheckbox` (`role="checkbox"`); riga alta 44px                  |
+| `Fieldset`    | `ui-fieldset`                     | sezione di un modulo: `<fieldset>` con `<legend>` come titolo      |
+| `Alert`       | `ui-alert`                        | error (`role="alert"`), warning, success, info (`role="status"`)   |
+| `Card`        | `ui-card`                         | pannello su `surface`                                              |
+| `Badge`       | `ui-badge`                        | neutral, primary, success, warning, danger, info, magic            |
+| `Dialog`      | `ui-dialog`                       | `ngpDialog` in overlay; `[(open)]`, `(closed)`, `[dialogActions]`  |
+| `Icon`        | `ui-icon`                         | `[svg]` di ng-icons; decorativa, o `role="img"` con `label`        |

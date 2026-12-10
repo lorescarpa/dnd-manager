@@ -4,7 +4,8 @@
   "peerDependencies": {
     "@angular/common": "^22.3.0",
     "@angular/core": "^22.3.0",
-    "@angular/forms": "^22.3.0"
+    "@angular/forms": "^22.3.0",
+    "@ng-icons/core": "^36.2.0"
   },
   "sideEffects": false,
   "exports": {

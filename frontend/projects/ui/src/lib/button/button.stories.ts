@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/angular';
 import { Button } from './button';
 
-type ButtonStory = Button & { label: string; disabled: boolean };
+/** `loading` and `disabled` are inputs of the `ngpButton` host directive, not of the class. */
+type ButtonStory = Button & { label: string; loading: boolean; disabled: boolean };
 
 const meta: Meta<ButtonStory> = {
   title: 'Componenti/Button',
@@ -31,8 +32,8 @@ export const Ghost: Story = { args: { variant: 'ghost', label: 'Altro' } };
 
 export const Disabled: Story = { args: { disabled: true } };
 
-/** While a request is running: spinner, aria-busy, and disabled by the consumer. */
-export const Loading: Story = { args: { loading: true, disabled: true, label: 'Accesso…' } };
+/** While a request is running: spinner, aria-busy, and the clicks ignored. */
+export const Loading: Story = { args: { loading: true, label: 'Accesso…' } };
 
 export const AllVariants: Story = {
   render: () => ({
